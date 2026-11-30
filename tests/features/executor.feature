@@ -52,6 +52,14 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     And "c" ended "blocked", saying "did not end ready"
     And "c" was never walked
 
+  Scenario: A need after one that could not be judged walks, and is as its own walk finds it
+    Given a running run with the needs "a", "b" and "c" after "a"
+    And every walk of "a" cannot judge it
+    When the executor walks the run
+    Then it exits 0
+    And "a" ended "unknown"
+    And "c" ended "ready"
+
   Scenario: A walk past its budget and the grace is ended, and its need fails
     Given a running run with the need "a" of a 0.1 s budget
     And the walk of "a" never ends

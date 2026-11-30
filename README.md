@@ -376,7 +376,8 @@ seconds, and how a Stop treats it). A region goes waiting, checking, then ready,
 (missing or drift), unknown (what the walk could not judge), blocked or failed; in mode fulfil a found need
 of grade auto (the one grade a walk acts on) goes on `approved` to fulfilling, which ends in a re-check;
 `predecessor_failed` blocks a waiting need, and `stop` stops any need not final. A runner
-blocks the needs after one that ends unknown, blocked, failed or stopped, and fails a run
+blocks the needs after one that ends blocked, failed or stopped, starts one after a need
+that ends unknown (its walk finds it ready, or blocked when it is missing), and fails a run
 only on a need failed or blocked: a run whose only needs not ready are unknown ends done,
 with a note. Events
 carry what the guards read: `checked.KEY` a `state`, `fulfilled.KEY` an `ok`.
@@ -404,7 +405,10 @@ when the time left is up: k8s.cronjob, service.health) or `continue` (it runs on
 
 **`walk --need ID`** (repeat it) walks only those needs: the needs they wait for, by the
 walk's order and the run's after-edges, are checked, never fulfilled; when one they wait
-for directly is not ready, nothing is done (exit 2, naming it). Only the named needs are
+for directly is missing, drifted or blocked, nothing is done (exit 2, naming it). One that
+is unknown, as a Bitwarden value is where nothing read Bitwarden, does not refuse the
+check: the named need is ready when it is there, blocked when it is missing, and not
+fulfilled when it drifted, as nothing is made while what it waits for is unknown. Only the named needs are
 said, journaled and, with `--fulfil`, fulfilled. `--budget-seconds S` caps every check and
 fulfil at S seconds: what is left of a run's time. A live run's Stop for a need that shortens sends the walk
 `SIGUSR1`: what is running ends at once as unknown ("a Stop shortened it"), and the walk
@@ -414,7 +418,7 @@ prints and journals what it has.
 convergence engine: what a run's Job runs, with the run's token in `PUBDEPLOY_RUN_TOKEN`
 (never passed on to a walk). It reads the run (`GET URL/runs/ID/executor`), walks each need as the
 engine's own executor does (`walk --need`, its fulfil when it is found and fulfils, as many
-at once as the run's `parallel`, a need after one not ready blocked) and posts each move to
+at once as the run's `parallel`, a need after one failed, blocked or stopped blocked) and posts each move to
 `URL/runs/ID/events`, numbered by the need's own sequence, so a re-post after a lost answer
 (a 5xx or none, tried again after a longer wait) is the same event. Every 5 s it reads the
 run again for a Stop and for needs cancelled by name, and acts on each walking need as its
@@ -423,22 +427,13 @@ stop class says. Each walk is a process of its own, so a Stop reaches one need's
 engine refuses it and 1 when the engine cannot be reached, after posting its exit
 (`{"executor_exit": CODE}`).
 
-**The Job's credentials** are the unit's namespace's Secret `pubdeploy-executor`, each key
-a variable of the Job's environment. A unit with `bitwarden.*` needs walks them with a
-Bitwarden token, so `pubrules sync --check` fails until a need fills that Secret's
-`BWS_ACCESS_TOKEN`, and `pubrules sync` adds it, last in `deploy.needs`:
-
-```json
-{"type": "bitwarden.secret", "name": "example-executor-bws-token",
- "secret": {"name": "pubdeploy-executor", "key": "BWS_ACCESS_TOKEN"}}
-```
-
-The item `<unit>-executor-bws-token` is the unit's own token of the read machine account,
-made by hand in Bitwarden, so one unit's token is revoked alone; with more than one unit,
-the need is scoped to its `unit`. `k8s.secrets-declared` asks no manifest to read that
-Secret, and takes no Secret another object owns (a run's token, which its Job owns) for a
-leftover. A unit no Job walks (the engine's own namespace) says `"executor": false`, at
-the top level for its unit or in `units`.
+**The Job's credentials** are the unit's namespace's Secret `pubdeploy-executor`, where
+there is one, each key a variable of the Job's environment (a private repository's
+`GITHUB_TOKEN`). A Job needs no Bitwarden token and reads no Bitwarden value: its
+`bitwarden.*` needs end unknown, a Secret that is there with its keys is ready, and one
+that is missing is blocked, made by a walk from a laptop (`./with-secrets ./pubdeploy walk
+--fulfil`). `k8s.secrets-declared` asks no manifest to read that Secret, and takes no
+Secret another object owns (a run's token, which its Job owns) for a leftover.
 
 ### Provider contract
 

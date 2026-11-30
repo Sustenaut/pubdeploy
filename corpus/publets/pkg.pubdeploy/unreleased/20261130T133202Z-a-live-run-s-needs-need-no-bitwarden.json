@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "A live run's needs need no Bitwarden: walk --need no longer refuses a need whose predecessor is unknown (missing, drift and blocked ones still refuse it, exit 2), but checks it: ready when it is there, blocked when it is missing, and drift said and not fulfilled, so nothing is made while what it waits for is unknown; pubdeploy executor walks a need after an unknown one instead of blocking it (failed, blocked and stopped ones still block)"
+}

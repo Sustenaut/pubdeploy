@@ -30,9 +30,11 @@ its id, type, grade, mode, the needs it is after (keys), its seconds budget, and
 how a Stop treats it (`stop`: signal, shorten or continue, and `stop_warning`).
 Events carry what the guards read: `checked` a `state`, `fulfilled` an `ok`.
 
-A runner blocks the needs after one that ends unknown, blocked, failed or stopped
-(`predecessor_failed`), and fails a run only on a need failed or blocked: a run whose only
-needs not ready are unknown ends done, with a note.
+A runner blocks the needs after one that ends blocked, failed or stopped
+(`predecessor_failed`), and starts one after a need that ends unknown: its walk finds it
+ready when it is there, and blocked when it is missing, as nothing is made while what it
+waits for is unknown. A runner fails a run only on a need failed or blocked: a run whose
+only needs not ready are unknown ends done, with a note.
 
 What runs, and in which order, is the deploy block's `run` section's, or the
 default generated from the needs (`compile`): every need in `default_mode`, the
