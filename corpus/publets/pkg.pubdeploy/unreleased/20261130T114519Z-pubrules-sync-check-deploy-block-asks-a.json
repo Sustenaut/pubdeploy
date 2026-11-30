@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pubrules sync --check (deploy block) asks a k8s-deploy.yml caller to start on workflow_run of the workflow pubrules sync wrote: ci, where .github/workflows/ci.yml carries sync's header (pubrules 0.52.0 on), else main; pubdeploy bump moves a caller still on main to ci there"
+}

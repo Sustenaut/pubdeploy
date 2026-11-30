@@ -15,7 +15,7 @@ from pubdeploy.model import Context, Need
 from pubdeploy.registry import BUILTIN, lacking, types
 from pubdeploy.schema import need_problems
 from pubdeploy.testing.world import FIXTURE
-from pubdeploy.units import retrigger, trigger_problems
+from pubdeploy.units import ci_name, retrigger, trigger_problems
 from pytest_bdd import given, parsers, scenarios, when
 
 scenarios("moved.feature")
@@ -67,7 +67,7 @@ def looked_for(ctx, a, b):
 
 @when(parsers.parse('the trigger of "{path}" is checked'))
 def trigger_checked(ctx, path):
-    ctx.attempt(lambda: trigger_problems((ctx.directory / path).read_text(), path))
+    ctx.attempt(lambda: trigger_problems((ctx.directory / path).read_text(), path, ci_name(ctx.directory)))
 
 
 @when(parsers.parse('the trigger of "{path}" is rewritten'))
@@ -75,7 +75,7 @@ def trigger_rewritten(ctx, path):
     target = ctx.directory / path
 
     def rewrite() -> None:
-        target.write_text(retrigger(target.read_text()))
+        target.write_text(retrigger(target.read_text(), ci_name(ctx.directory)))
     ctx.attempt(rewrite)
 
 
