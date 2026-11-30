@@ -316,10 +316,11 @@ def machine_needs(plan: Plan, types: dict[str, NeedType]) -> list[dict[str, Any]
 
 
 def narrow(plan: Plan, types: dict[str, NeedType], config: dict[str, Any], unit: str | None,
-           only: list[str]) -> tuple[Plan, set[str]] | str:
+           only: list[str]) -> tuple[Plan, dict[str, set[str]]] | str:
     """The plan walk --need checks: the named needs and every need they wait for, by the
-    walk's order and the run's after-edges (checked, never fulfilled), and the needs they
-    wait for directly, which must be ready. Or why it cannot be walked."""
+    walk's order and the run's after-edges (checked, never fulfilled), and, by named need, the
+    needs it waits for directly, none of which may be found missing, drifted or blocked. Or why
+    it cannot be walked."""
     from dataclasses import replace  # noqa: PLC0415
     from . import machine  # noqa: PLC0415
     unknown = sorted(set(only) - set(plan.needs))
@@ -331,7 +332,7 @@ def narrow(plan: Plan, types: dict[str, NeedType], config: dict[str, Any], unit:
     for name, entry in (section.get("needs") or {}).items() if isinstance(section, dict) else ():
         if name in after and isinstance(entry, dict):
             after[name] |= {a for a in entry.get("after", []) if a in after}
-    direct = set().union(*(after[i] for i in only)) - set(only)
+    direct = {i: after[i] - set(only) for i in only}
     keep, todo = set(only), list(only)
     while todo:
         for a in after[todo.pop()]:
@@ -340,6 +341,26 @@ def narrow(plan: Plan, types: dict[str, NeedType], config: dict[str, Any], unit:
                 todo.append(a)
     sub = {i: n for i, n in plan.needs.items() if i in keep}
     return replace(plan, needs=sub, order=[i for i in plan.order if i in keep]), direct
+
+
+def unjudged(journal: Any, ctx: Any, late: dict[str, list[str]]) -> None:
+    """Each named need that waits for one the walk could not judge (a Bitwarden value, where
+    nothing read Bitwarden): it keeps what its own check found, so one that is there is ready.
+    One that is missing is blocked, and one that drifted is said so and not fulfilled: nothing
+    is made while what it waits for is unknown."""
+    from .model import Result  # noqa: PLC0415
+    for k, (need, result) in enumerate(journal.entries):
+        if not late.get(need.id):
+            continue
+        why = f"{late[need.id][0]}, which could not be judged"
+        if result.state == "missing":
+            result = Result("blocked", f"waits for {why}: {result.summary}", result.fix, result.details,
+                            result.checked_at, result.seconds, fixable=False)
+            journal.entries[k] = (need, result)
+            ctx.results[need.id] = result
+        elif result.state == "drift":
+            result.fixable = False
+            result.details.insert(0, f"not fulfilled: waits for {why}")
 
 
 def unit_block(config: dict[str, Any], unit: str | None) -> dict[str, Any]:
@@ -440,11 +461,13 @@ def run_walk(root: Path, offline: bool, as_json: bool, kubectl_command: str | No
                 return 2
             plan, waited = narrowed
             journal = check(plan, ctx, loaded.types)
-            late = sorted(i for i, r in ((n.id, r) for n, r in journal.entries) if i in waited and r.state != "ready")
+            states = {n.id: r.state for n, r in journal.entries}
+            late = sorted({a for needs in waited.values() for a in needs if states[a] not in ("ready", "unknown")})
             if late:
                 print(f"pubdeploy: deploy: --need {', '.join(only)} waits for {', '.join(late)}, which "
                       f"{'is' if len(late) == 1 else 'are'} not ready: walk those first", file=sys.stderr)
                 return 2
+            unjudged(journal, ctx, {i: sorted(a for a in needs if states[a] == "unknown") for i, needs in waited.items()})
             walks.append((ctx, journal))
             continue
         walks.append((ctx, check(plan, ctx, loaded.types)))

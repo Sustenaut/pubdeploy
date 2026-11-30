@@ -74,7 +74,7 @@ class Proc:
     def poll(self, timeout: float):
         time.sleep(min(timeout, 0.01))
         if self.ended is None:
-            if self.outcome in ("ready", "missing"):
+            if self.outcome in ("ready", "missing", "unknown"):
                 if time.monotonic() - self.record["start"] >= 0.05:
                     self.ended = (0, journal(self.name, self.outcome), "")
             elif self.outcome == "nojournal":
@@ -202,6 +202,11 @@ def fulfils(world, a):
 @given(parsers.parse('every walk of "{a}" finds it missing'))
 def always_missing(world, a):
     world.outcomes[(a, None)] = "missing"
+
+
+@given(parsers.parse('every walk of "{a}" cannot judge it'))
+def cannot_judge(world, a):
+    world.outcomes[(a, None)] = "unknown"
 
 
 @given(parsers.parse('the walk of "{a}" prints no journal'))

@@ -152,6 +152,42 @@ Feature: A unit's needs as a state machine, which the convergence engine runs li
     Then the exit code is 2
     And stderr mentions "--need service.health:example waits for upstream:storage, which is not ready"
 
+  Scenario: walk --need finds a Secret that is there ready where nothing read Bitwarden
+    Given the example service
+    And the environment is not ./with-secrets'
+    When I run pubdeploy "walk" "--need" "k8s.secret:example-files"
+    Then it succeeds
+    And "k8s.secret:example-files" is ready, "has keys token"
+
+  Scenario: walk --need blocks a Secret that is missing where nothing read Bitwarden, and makes nothing
+    Given the example service
+    And the environment is not ./with-secrets'
+    And the Secret "example-files" is not in the cluster
+    When I run pubdeploy "walk" "--fulfil" "--yes" "--need" "k8s.secret:example-files"
+    Then the exit code is 1
+    And "k8s.secret:example-files" is blocked, "waits for bitwarden.secret:example-files-token"
+    And kubectl made no Secret
+
+  Scenario: walk --need says a Secret drifted where nothing read Bitwarden, and does not fulfil it
+    Given the example service
+    And the environment is not ./with-secrets'
+    And the Secret "example-page-secrets" has no key "cookie-secret"
+    When I run pubdeploy "walk" "--fulfil" "--yes" "--need" "k8s.secret:example-page-secrets"
+    Then the exit code is 1
+    And "k8s.secret:example-page-secrets" is drift, "cookie-secret"
+    And it prints "not fulfilled: waits for bitwarden.generated:example-cookie-secret, which could not be judged"
+    And kubectl made no Secret
+
+  Scenario: walk --need with --fulfil makes nothing after a need only the run's section puts before it, when that one is unknown
+    Given the example service
+    And the deploy block's "run" is {"schema": 1, "needs": {"k8s.secret:example-files": {"after": ["upstream:storage"]}}}
+    And the "upstream" check takes 1 second
+    And the Secret "example-files" is not in the cluster
+    When I run pubdeploy "walk" "--fulfil" "--yes" "--budget-seconds" "0.2" "--need" "k8s.secret:example-files"
+    Then the exit code is 1
+    And "k8s.secret:example-files" is blocked, "waits for upstream:storage, which could not be judged"
+    And kubectl made no Secret
+
   Scenario: walk --need with --fulfil checks and fulfils only the named needs
     Given the example service
     And the Secret "example-files" is not in the cluster
@@ -185,12 +221,12 @@ Feature: A unit's needs as a state machine, which the convergence engine runs li
     When I run pubdeploy "machine" "--mode" "check" "--modes" "service.health:example=fulfil"
     Then it prints a machine with "upstream:storage" in mode "check" and "service.health:example" in mode "fulfil"
 
-  Scenario: A need its walk could not judge ends unknown, and the runner blocks what is after it
+  Scenario: A need its walk could not judge ends unknown, and what is after it starts
     Given the needs "k8s.namespace:a", "k8s.secret:s" after "k8s.namespace:a", and "upstream:u"
     And every need in mode "fulfil"
-    When the script "an unknown blocks its dependant" drives the machine in python-statemachine and in XState v5
+    When the script "an unknown does not block its dependant" drives the machine in python-statemachine and in XState v5
     Then both give the same states after each event
-    And the last states are k8s_namespace_a unknown, k8s_secret_s blocked, upstream_u ready
+    And the last states are k8s_namespace_a unknown, k8s_secret_s ready, upstream_u ready
 
   Scenario: A Stop that shortens (SIGUSR1) ends the running check as unknown, and the walk keeps its journal
     Given the example service

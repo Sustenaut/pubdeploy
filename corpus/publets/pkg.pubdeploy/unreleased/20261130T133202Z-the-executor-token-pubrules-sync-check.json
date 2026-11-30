@@ -1,0 +1,4 @@
+{
+  "category": "removed",
+  "change": "The executor token: pubrules sync --check no longer asks a unit with bitwarden.* needs for the Secret pubdeploy-executor's BWS_ACCESS_TOKEN, which nothing in a Job read, and sync no longer adds <unit>-executor-bws-token; the deploy block's executor setting is gone; a declared pubdeploy-executor Secret still needs no manifest that reads it"
+}

@@ -214,10 +214,10 @@ SCRIPTS = {
         {"type": "checked.k8s_namespace_a", "state": "missing"}, {"type": "checked.upstream_u", "state": "ready"},
         {"type": "approved.k8s_namespace_a"}, {"type": "fulfilled.k8s_namespace_a", "ok": False},
         {"type": "predecessor_failed.k8s_secret_s"}],
-    "an unknown blocks its dependant": [
+    "an unknown does not block its dependant": [
         {"type": "start.k8s_namespace_a"}, {"type": "start.upstream_u"},
         {"type": "checked.k8s_namespace_a", "state": "unknown"}, {"type": "checked.upstream_u", "state": "ready"},
-        {"type": "predecessor_failed.k8s_secret_s"}],
+        {"type": "start.k8s_secret_s"}, {"type": "checked.k8s_secret_s", "state": "ready"}],
     "Stop in the middle": [
         {"type": "start.k8s_namespace_a"}, {"type": "start.upstream_u"},
         {"type": "checked.upstream_u", "state": "ready"}, {"type": "checked.k8s_namespace_a", "state": "drift"},
@@ -330,3 +330,8 @@ def journaled(world, need_id, state, text):
 @then(parsers.parse("the walk took well under the check's {seconds:g} seconds"))
 def quick(world, seconds):
     assert world.journal["walk"]["seconds"] < seconds - 1, world.journal["walk"]
+
+
+@then("kubectl made no Secret")
+def made_no_secret(world):
+    assert not world.cluster.get("stdin"), world.cluster["stdin"]

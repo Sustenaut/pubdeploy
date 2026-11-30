@@ -22,7 +22,9 @@ Every 5 s the executor reads the run again for a Stop (`stopping`) and the needs
 cancelled by name (`cancelled`). On a Stop, what has not started never starts (stopped),
 and a need walking stops as its class says: signal terminates its walk; shorten sends it
 SIGUSR1, and the walk ends the step unknown, its journal kept; continue lets it finish,
-unless a person cancels it. A need after one that did not end ready is blocked.
+unless a person cancels it. A need after one that failed, was blocked or
+stopped is blocked. One after a need that could not be judged (unknown) is walked: its walk
+says it ready when it is there, blocked when it is missing, and makes nothing.
 
 It exits 0 once every need is final, 3 when the engine refused it (its token, or an event
 the run's machine does not take), and 1 when the engine could not be reached. Every exit
@@ -48,7 +50,7 @@ from typing import Any, Protocol
 from .machine import fulfils_need
 
 FINAL = ("ready", "failed", "blocked", "stopped", "unknown")
-NOT_READY = ("failed", "blocked", "stopped", "unknown")
+BLOCKING = ("failed", "blocked", "stopped")  # not unknown: a need after one is walked, and its walk says
 GRACE = 60.0  # what a need's walk may run past its budget before it is ended
 POLL = 5.0  # how often the run is read again, for a Stop and the cancels
 SLICE = 0.2  # how often a walk is looked at, for its deadline
@@ -280,7 +282,7 @@ class Executor:
                     before = [self.needs[a] for a in need.after if a in self.needs]
                     if self.stopping:
                         todo.append((need, "stopped", "stopped before it started"))
-                    elif any(b.state in NOT_READY for b in before):
+                    elif any(b.state in BLOCKING for b in before):
                         todo.append((need, "blocked", "a need it comes after did not end ready"))
                     elif all(b.ended for b in before) and len(active) < parallel:
                         thread = threading.Thread(target=self._need, args=(need,), daemon=True,
