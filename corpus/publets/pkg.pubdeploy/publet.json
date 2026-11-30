@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.8.2 is released as v0.8.2 from commit 68098a04ba8fe1f8e8650b626d3a09b816663626.",
+      "content": "pubdeploy 0.9.0 is released as v0.9.0 from commit a5276e9051ba98d40acf69dcc7fae2fe2b3c0b1c.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.8.2",
+            "0.9.0",
             "pubdeploy --version",
-            "pubdeploy 0.8.2",
-            "v0.8.2",
-            "68098a04ba8fe1f8e8650b626d3a09b816663626"
+            "pubdeploy 0.9.0",
+            "v0.9.0",
+            "a5276e9051ba98d40acf69dcc7fae2fe2b3c0b1c"
           ]
         ]
       },
-      "scope": "the published release v0.8.2 of pubdeploy",
+      "scope": "the published release v0.9.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "68098a04ba8fe1f8e8650b626d3a09b816663626"
+          "revision": "a5276e9051ba98d40acf69dcc7fae2fe2b3c0b1c"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.8.2 was released on 2026-11-27 from commit 68098a04ba8fe1f8e8650b626d3a09b816663626 with these changes.",
+      "content": "pubdeploy 0.9.0 was released on 2026-11-30 from commit a5276e9051ba98d40acf69dcc7fae2fe2b3c0b1c with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,27 @@
         "rows": [
           [
             "added",
-            "pubdeploy executor --engine URL --run ID walks a live run's needs outside the convergence engine (live runs step 4, what a run's Job runs): it reads the run with the run's token (PUBDEPLOY_RUN_TOKEN), walks each need with walk --need as the engine's executor does, as many at once as the run's parallel, posts each move as an event numbered by the need's own sequence (re-posted after a 5xx), reads the run every 5 s for a Stop and cancels and acts on each walking need by its stop class, and exits 0, 3 (refused) or 1 (unreachable) after posting its exit"
+            "the github_app block's client_id, when an app names one, is a github.variable need of its own, as pubrules takes it from its next release"
+          ],
+          [
+            "changed",
+            "pubrules sync --check fails for a deploy unit with bitwarden.* needs and no need filling the Secret pubdeploy-executor's BWS_ACCESS_TOKEN, which its live runs' Job reads Bitwarden with, and pubrules sync adds it last in deploy.needs, as the bitwarden.secret <unit>-executor-bws-token (scoped to its unit when the block has more), changing nothing else of pubrules.json; a unit no Job walks says \"executor\": false (a new key of the block and of each unit, its unit's alone); k8s.secrets-declared asks no manifest to read that Secret, and takes no Secret another object owns (a live run's token, which its Job owns) for a leftover; the deploy-app sample says \"executor\": false"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.2 of pubdeploy",
+      "scope": "the published release v0.9.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "68098a04ba8fe1f8e8650b626d3a09b816663626"
+          "revision": "a5276e9051ba98d40acf69dcc7fae2fe2b3c0b1c"
         }
       ]
     }
   },
-  "created": "2026-11-27T00:00:00Z",
+  "created": "2026-11-30T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
