@@ -62,7 +62,7 @@ def bump(root: Path, gh: Any = None, find: Any = None) -> list[str]:
     import json  # noqa: PLC0415
     from .config import ref  # noqa: PLC0415
     from .providers import WHEEL, bump as providers  # noqa: PLC0415
-    from .units import K8S_DEPLOY, retrigger, trigger_problems  # noqa: PLC0415
+    from .units import K8S_DEPLOY, ci_name, retrigger, trigger_problems  # noqa: PLC0415
     path = root / "pubrules.json"
     if not path.is_file():
         return []
@@ -78,8 +78,9 @@ def bump(root: Path, gh: Any = None, find: Any = None) -> list[str]:
     for workflow in sorted((root / ".github" / "workflows").glob("*.y*ml")):
         text = workflow.read_text(encoding="utf-8")
         new = PIN.sub(lambda p: f"{p['owner']}/{p['path']}{ref(version, commit)}", text)
-        if K8S_DEPLOY.search(new) and trigger_problems(new, workflow.name):
-            new = retrigger(new)
+        ci = ci_name(root)
+        if K8S_DEPLOY.search(new) and trigger_problems(new, workflow.name, ci):
+            new = retrigger(new, ci)
         if new != text:
             workflow.write_text(new, encoding="utf-8")
             out.append(f"updated  {workflow.relative_to(root)} (pubdeploy@{ref(version, commit)})")

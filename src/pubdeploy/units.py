@@ -35,8 +35,26 @@ from .schema import DEFAULT_OVERLAY, DEFAULT_WORKFLOW, WORKFLOWS
 OWN = ("namespace", "overlay", "gate", "host", "executor")
 K8S_DEPLOY = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/pubdeploy/\.github/workflows/k8s-deploy\.ya?ml@"
                         r"(?:v|[0-9a-f]{40}[ \t]+#[ \t]*v)(?P<version>[0-9][^\s'\"]*)")
-CI = "main"  # the CI workflow pubrules sync writes, by name
-TRIGGER = "  workflow_run: { workflows: [main], types: [completed], branches: [main] }"
+# The CI workflow pubrules sync writes, by name: ci.yml (named ci) from
+# pubrules 0.52.0, main.yml (named main) before.
+CI_YML = Path(".github/workflows/ci.yml")
+SYNC_HEADER = "# Written by `pubrules sync`"
+
+
+def ci_name(root: Path) -> str:
+    """The name of the workflow whose run on main a deploy follows: ci where
+    pubrules sync wrote ci.yml, else main."""
+    try:
+        text = (root / CI_YML).read_text(encoding="utf-8")
+    except OSError:
+        return "main"
+    return "ci" if text.startswith(SYNC_HEADER) else "main"
+
+
+def trigger(ci: str) -> str:
+    return f"  workflow_run: {{ workflows: [{ci}], types: [completed], branches: [main] }}"
+
+
 DISPATCH = "  workflow_dispatch: {}"
 PERMISSIONS = "permissions: { actions: read, contents: read, packages: write }"
 
@@ -80,7 +98,7 @@ def problems(root: Path, block: dict[str, Any]) -> list[str]:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return []
-    out = trigger_problems(text, workflow)
+    out = trigger_problems(text, workflow, ci_name(root))
     lines = deploys(text)
     if lines is None:
         return out
@@ -97,8 +115,9 @@ def problems(root: Path, block: dict[str, Any]) -> list[str]:
     return out
 
 
-def trigger_problems(text: str, workflow: str) -> list[str]:
-    """A caller of k8s-deploy.yml starts on workflow_run of CI, with actions: read, and on workflow_dispatch."""
+def trigger_problems(text: str, workflow: str, ci: str) -> list[str]:
+    """A caller of k8s-deploy.yml starts on workflow_run of the CI workflow
+    named `ci` (ci_name), with actions: read, and on workflow_dispatch."""
     m = K8S_DEPLOY.search(text)
     if not m:
         return []
@@ -108,20 +127,23 @@ def trigger_problems(text: str, workflow: str) -> list[str]:
         return []
     on = found.get("on", found.get(True)) if isinstance(found, dict) else None  # YAML 1.1 reads `on` as true
     run = on.get("workflow_run") if isinstance(on, dict) else None
-    runs = isinstance(run, dict) and CI in (run.get("workflows") or [])
+    runs = isinstance(run, dict) and ci in (run.get("workflows") or [])
     dispatched = isinstance(on, dict) and "workflow_dispatch" in on
     permissions = found.get("permissions") if isinstance(found, dict) else None
     reads = isinstance(permissions, dict) and permissions.get("actions") in ("read", "write")
     if runs and reads and dispatched:
         return []
-    return [f"deploy: {workflow} calls k8s-deploy.yml, which deploys what a run of {CI} "
-            f"tested, and a walk runs it by hand: under on, have\n{TRIGGER}\n{DISPATCH}\nand\n{PERMISSIONS}"]
+    return [f"deploy: {workflow} calls k8s-deploy.yml, which deploys what a run of {ci} "
+            f"tested, and a walk runs it by hand: under on, have\n{trigger(ci)}\n{DISPATCH}\nand\n{PERMISSIONS}"]
 
 
-def retrigger(text: str) -> str:
-    """A caller of k8s-deploy.yml started by `push`, started by `workflow_run`
-    of CI instead, with `actions: read`: the two lines trigger_problems names.
-    Text it cannot read as one of those shapes is left as it is."""
+def retrigger(text: str, ci: str) -> str:
+    """A caller of k8s-deploy.yml started by `push`, or by `workflow_run` of
+    a workflow other than `ci`, started by `workflow_run` of `ci` instead,
+    with `actions: read`: the two lines trigger_problems names. Text it
+    cannot read as one of those shapes is left as it is."""
+    text = re.sub(r"(\bworkflows:[ \t]*\[[ \t]*)(['\"]?)main\2([ \t]*\])",
+                  lambda m: f"{m[1]}{m[2]}{ci}{m[2]}{m[3]}", text) if ci != "main" else text
     lines = text.splitlines(keepends=True)
     out, i = [], 0
     while i < len(lines):
@@ -143,14 +165,14 @@ def retrigger(text: str) -> str:
                 at = next((k for k in range(len(kept), 0, -1) if kept[k - 1].strip()), 0)
                 kept.insert(at, DISPATCH + "\n")
             if not any(re.match(r"^\s+workflow_run:", b) for b in body):
-                kept.insert(0, TRIGGER + "\n")
+                kept.insert(0, trigger(ci) + "\n")
             out += kept
             continue
         m = re.match(r"^on:\s*(\[[^\]]*\]|[A-Za-z_]+|\{.*\})\s*$", line)
         if m:
             words = [w.strip() for w in re.split(r"[\[\],{}:]", m[1]) if w.strip() and w.strip() not in ("push", "{}")]
             words = [w for w in words if w not in ("workflow_run", "workflow_dispatch")] + ["workflow_dispatch"]
-            out += ["on:\n", TRIGGER + "\n", *[f"  {w}: {{}}\n" for w in words]]
+            out += ["on:\n", trigger(ci) + "\n", *[f"  {w}: {{}}\n" for w in words]]
             i += 1
             continue
         flow = re.match(r"^permissions:\s*\{(.*)\}\s*$", line)
