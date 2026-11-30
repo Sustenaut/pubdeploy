@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.10.0 is released as v0.10.0 from commit 6c2e4c9be285eca6e74ead09d5776567e5bb696c.",
+      "content": "pubdeploy 0.11.0 is released as v0.11.0 from commit 3e2baab73d5a93517e0cf24f5a423e1f198e4793.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.10.0",
+            "0.11.0",
             "pubdeploy --version",
-            "pubdeploy 0.10.0",
-            "v0.10.0",
-            "6c2e4c9be285eca6e74ead09d5776567e5bb696c"
+            "pubdeploy 0.11.0",
+            "v0.11.0",
+            "3e2baab73d5a93517e0cf24f5a423e1f198e4793"
           ]
         ]
       },
-      "scope": "the published release v0.10.0 of pubdeploy",
+      "scope": "the published release v0.11.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "6c2e4c9be285eca6e74ead09d5776567e5bb696c"
+          "revision": "3e2baab73d5a93517e0cf24f5a423e1f198e4793"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.10.0 was released on 2026-11-30 from commit 6c2e4c9be285eca6e74ead09d5776567e5bb696c with these changes.",
+      "content": "pubdeploy 0.11.0 was released on 2026-11-30 from commit 3e2baab73d5a93517e0cf24f5a423e1f198e4793 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,22 @@
         "rows": [
           [
             "changed",
-            "pubrules sync --check (deploy block) asks a k8s-deploy.yml caller to start on workflow_run of the workflow pubrules sync wrote: ci, where .github/workflows/ci.yml carries sync's header (pubrules 0.52.0 on), else main; pubdeploy bump moves a caller still on main to ci there"
+            "A live run's needs need no Bitwarden: walk --need no longer refuses a need whose predecessor is unknown (missing, drift and blocked ones still refuse it, exit 2), but checks it: ready when it is there, blocked when it is missing, and drift said and not fulfilled, so nothing is made while what it waits for is unknown; pubdeploy executor walks a need after an unknown one instead of blocking it (failed, blocked and stopped ones still block)"
+          ],
+          [
+            "removed",
+            "The executor token: pubrules sync --check no longer asks a unit with bitwarden.* needs for the Secret pubdeploy-executor's BWS_ACCESS_TOKEN, which nothing in a Job read, and sync no longer adds <unit>-executor-bws-token; the deploy block's executor setting is gone; a declared pubdeploy-executor Secret still needs no manifest that reads it"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.10.0 of pubdeploy",
+      "scope": "the published release v0.11.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "6c2e4c9be285eca6e74ead09d5776567e5bb696c"
+          "revision": "3e2baab73d5a93517e0cf24f5a423e1f198e4793"
         }
       ]
     }
