@@ -209,7 +209,7 @@ Feature: The tools `pubrules deploy check` reaches outside a test's fakes
 
     Examples:
       | does                                        | raised                 |
-      | asks GitHub for "repos/example-org/example" | ApiError               |
+      | asks GitHub for "repos/example-org/example" | Unavailable            |
       | fetches "https://example.example.eu"        | ConnectionRefusedError |
       | renders the manifests                       | Stop                   |
 
@@ -370,3 +370,32 @@ Feature: The tools `pubrules deploy check` reaches outside a test's fakes
     When the need "k8s.manifests:bad.yaml" of the path "bad.yaml" is fulfilled in the namespace "unit"
     Then the result's "state" is "drift"
     And nothing was run
+
+  Scenario Outline: A failed GitHub call says what failed: <failure>
+    When a check reports GitHub's <failure> for "variable GATE"
+    Then the result's "state" is "unknown"
+    And the result's "summary" is "<summary>"
+    And the result's "fix" is "<fix>"
+
+    Examples:
+      | failure                  | summary                                           | fix                                                                  |
+      | refusal with HTTP 403    | GitHub refused to show variable GATE              | sign gh in as someone who administers the repository (gh auth login) |
+      | refusal with HTTP 500    | GitHub could not be asked for variable GATE       | gh said: gh api -X GET x: Server Error (HTTP 500)                    |
+      | refusal naming no status | GitHub could not be asked for variable GATE       | gh said: gh api -X GET x: something went wrong                       |
+      | unreachable gh           | GitHub could not be reached to show variable GATE | see that gh is installed and GitHub answers (gh is not installed)    |
+
+  Scenario: The live context reaches GitHub through integrations' gh client
+    Given a scratch directory
+    And only stand-ins are installed
+    And a stand-in "gh" that prints "{"default_branch": "main"}"
+    When the live GitHub client for the scratch directory asks for "repos/example-org/example"
+    Then the result is "{"default_branch": "main"}"
+    And "gh" was run with arguments matching "api -X GET -H * repos/example-org/example"
+
+  Scenario: The live context sets a secret through integrations' gh client
+    Given a scratch directory
+    And only stand-ins are installed
+    And a stand-in "gh"
+    When the live GitHub client for the scratch directory sets the secret "TOKEN" of "example-org/example"
+    Then the result is "null"
+    And "gh" was run with arguments matching "secret set TOKEN -R example-org/example"

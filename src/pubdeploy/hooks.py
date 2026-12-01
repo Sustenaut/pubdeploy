@@ -41,14 +41,15 @@ PIN = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?P<path>pubdeploy/\.gith
 
 def tag_commit(repo: str, version: str, gh: Any = None) -> str | None:
     """The commit the tag v`version` of `repo` names, or None when it cannot be read."""
-    from .github import ApiError, gh as api  # noqa: PLC0415
-    call = gh or api
+    from .github import api  # noqa: PLC0415
+    from .types import GITHUB_FAILED  # noqa: PLC0415
+    call = gh or api(operation="repo-read")
     try:
         found = call("GET", f"repos/{repo}/git/ref/tags/v{version}", None) or {}
         target = found.get("object") or {}
         if target.get("type") == "tag":  # annotated: the tag object names the commit
             target = (call("GET", f"repos/{repo}/git/tags/{target.get('sha')}", None) or {}).get("object") or {}
-    except ApiError:
+    except GITHUB_FAILED:
         return None
     sha = target.get("sha")
     return sha if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha) else None

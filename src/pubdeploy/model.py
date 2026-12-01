@@ -110,8 +110,8 @@ def no_send(kind: str, name: str, _repo: str, _value: str, _environment: str | N
 
 
 def no_gh(method: str, path: str, _body: Any = None) -> Any:
-    from .github import ApiError  # noqa: PLC0415
-    raise ApiError(f"gh api -X {method} {path}: not given to this check")
+    from integrations.calls import Unavailable  # noqa: PLC0415
+    raise Unavailable("github.repo-ops", "settings-read", f"gh api -X {method} {path}: not given to this check")
 
 
 def no_http(url: str, _timeout: float) -> tuple[int, bytes]:

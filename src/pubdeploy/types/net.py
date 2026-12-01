@@ -17,9 +17,8 @@ import json
 from datetime import datetime, timedelta
 from typing import Any
 
-from ..github import ApiError
 from ..model import Context, Need, Result
-from . import Base, github_refused, kubectl_json, kubectl_refused, last_success, run_job, schema
+from . import GITHUB_FAILED, Base, github_refused, kubectl_json, status, kubectl_refused, last_success, run_job, schema
 
 HTTPS = {"type": "string", "pattern": r"^https://[^\s/?#]+(/[^\s]*)?$", "x-phrase": "must be an https:// address"}
 HOST = {"type": "string", "pattern": r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$",
@@ -200,8 +199,8 @@ class Tenant(Base):
         try:
             found: Any = ctx.gh("GET", f"repos/{repo}/contents/{TENANTS}", None) or {}
             tenants = json.loads(base64.b64decode(found.get("content", "")))
-        except ApiError as e:
-            if e.status == 404:
+        except GITHUB_FAILED as e:
+            if status(e) == 404:
                 return Result("missing", f"{repo} has no {TENANTS}", fix=f"see that {repo} is the storage repository")
             return github_refused(e, f"{TENANTS} of {repo}")
         except (ValueError, TypeError, AttributeError):

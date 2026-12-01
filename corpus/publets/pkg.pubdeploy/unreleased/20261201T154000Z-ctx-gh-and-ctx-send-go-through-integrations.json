@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "ctx.gh and ctx.send are integrations.clients.gh's gh_api and gh_set on a Caller of the repository walked (pubint, now a dependency), so every GitHub call a walk makes is recorded in the call log and, under pubtest, replayed or recorded; their shapes, gh(method, path, body) and send(kind, name, repo, value, environment), are unchanged. A refusal is a GhRefused (its .status the HTTP status, or None); GitHub that cannot be asked (gh missing, every try timed out, or no gh given to a check) is Unavailable, and a built-in type reports it as unknown, saying GitHub could not be reached. The release and tag reads of `pubdeploy bump` go the same way"
+}

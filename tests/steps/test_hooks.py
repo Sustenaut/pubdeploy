@@ -84,10 +84,10 @@ def reads_tag(ctx, tag, commit):
 
 @given("GitHub answers no request")
 def refuses(ctx):
-    from pubdeploy.github import ApiError  # noqa: PLC0415
+    from pubdeploy.testing.world import refused  # noqa: PLC0415
 
     def gh(method, path, body=None):
-        raise ApiError("gh api -X GET x: Not Found (HTTP 404)")
+        raise refused(method, path, "Not Found (HTTP 404)")
     ctx.gh = gh
 
 

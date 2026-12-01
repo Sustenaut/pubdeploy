@@ -7,7 +7,9 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from ..github import ApiError
+from integrations.calls import Unavailable
+from integrations.clients.gh import GhRefused
+
 from ..model import FULFIL_BUDGET, Context, Grade, Need, Ran, Result
 
 
@@ -166,7 +168,7 @@ def at_once(gh: Callable[..., Any], calls: list[tuple[str, str, Any]], keep_erro
     def one(call: tuple[str, str, Any]) -> Any:
         try:
             return gh(*call)
-        except ApiError as e:
+        except GITHUB_FAILED as e:
             if keep_errors:
                 return e
             raise
@@ -174,8 +176,24 @@ def at_once(gh: Callable[..., Any], calls: list[tuple[str, str, Any]], keep_erro
         return list(pool.map(one, calls))
 
 
-def github_refused(error: ApiError, what: str) -> Result:
-    if error.status in (401, 403):
+# What a GitHub call through ctx.gh raises: GitHub (or gh) said no, with the HTTP
+# status when gh named one; or GitHub could not be asked at all (gh is not
+# installed, or every try ran out of time).
+GITHUB_FAILED = (GhRefused, Unavailable)
+
+
+def status(error: Exception) -> int | None:
+    """The HTTP status of a failed GitHub call; None when gh named none or GitHub was not asked."""
+    found = getattr(error, "status", None)
+    return found if isinstance(found, int) else None
+
+
+def github_refused(error: Exception, what: str) -> Result:
+    if isinstance(error, Unavailable):
+        return Result("unknown", f"GitHub could not be reached to show {what}",
+                      fix=f"see that gh is installed and GitHub answers ({error.detail[:200]})")
+    if status(error) in (401, 403):
         return Result("unknown", f"GitHub refused to show {what}",
                       fix="sign gh in as someone who administers the repository (gh auth login)")
-    return Result("unknown", f"GitHub could not be asked for {what}", fix=f"gh said: {str(error)[:200]}")
+    detail = getattr(error, "detail", str(error))
+    return Result("unknown", f"GitHub could not be asked for {what}", fix=f"gh said: {detail[:200]}")

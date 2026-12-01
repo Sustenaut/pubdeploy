@@ -28,7 +28,8 @@ from typing import Any
 
 import yaml
 
-from pubdeploy.github import ApiError
+from integrations.calls import ProgramResult
+from integrations.clients.gh import GhRefused
 from pubdeploy.model import Context, Need, Ran, Stop, no_server
 from pubdeploy.testing import fixture_path
 
@@ -261,8 +262,14 @@ class FakeWriter:
         self.world.values.append(value)
 
 
+def refused(method: str, path: str, said: str) -> GhRefused:
+    """GitHub's refusal of one call, as integrations.clients.gh raises it."""
+    operation = "settings-read" if method == "GET" else "settings-write"
+    return GhRefused(operation, f"gh api -X {method} {path}", ProgramResult(1, b"", f"{said}\n".encode()))
+
+
 class FakeApi:
-    """The GitHub API, as protect.gh calls it: reads from the state, and
+    """The GitHub API, as integrations.clients.gh.gh_api calls it: reads from the state, and
     the writes a fulfil makes (variables, workflow dispatches) into it."""
 
     def __init__(self, state: dict[str, Any], calls: list) -> None:
@@ -271,7 +278,7 @@ class FakeApi:
     def __call__(self, method: str, path: str, body: Any = None) -> Any:
         self.calls.append((method, path))
         if self.state["forbidden"] or (method != "GET" and self.state.get("read_only")):
-            raise ApiError(f"gh api -X {method} {path}: HTTP 403: Resource not accessible (HTTP 403)")
+            raise refused(method, path, "HTTP 403: Resource not accessible (HTTP 403)")
         if path.startswith("repos/") and not path.startswith(f"repos/{SLUG}"):
             return self.other(method, path)
         route = path.split("?")[0].removeprefix(f"repos/{SLUG}").strip("/").split("/")
@@ -281,7 +288,7 @@ class FakeApi:
             environment, route = route[1], ["actions", *route[2:]]
         if method == "PATCH" and route[:2] == ["actions", "variables"]:
             if (environment, route[2]) not in self.state["variables"]:
-                raise ApiError(f"gh api -X PATCH {path}: HTTP 404: Not Found (HTTP 404)")
+                raise refused('PATCH', path, "HTTP 404: Not Found (HTTP 404)")
             self.state["variables"][(environment, route[2])] = body["value"]
             return None
         if method == "POST" and route == ["actions", "variables"]:
@@ -308,13 +315,13 @@ class FakeApi:
             return {"name": route[2]}
         if route[:2] == ["actions", "variables"] and (environment, route[2]) in self.state["variables"]:
             return {"name": route[2], "value": self.state["variables"][(environment, route[2])]}
-        raise ApiError(f"gh api -X GET {path}: HTTP 404: Not Found (HTTP 404)")
+        raise refused('GET', path, "HTTP 404: Not Found (HTTP 404)")
 
     def other(self, method: str, path: str) -> Any:
         """Another repository's contents and variables, from state["others"]."""
         found = self.state.get("others", {}).get(path.split("?")[0])
         if method != "GET" or found is None:
-            raise ApiError(f"gh api -X {method} {path}: HTTP 404: Not Found (HTTP 404)")
+            raise refused(method, path, "HTTP 404: Not Found (HTTP 404)")
         return found
 
 

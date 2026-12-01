@@ -288,3 +288,28 @@ def fulfilled_in(ctx, need_id, path, ns):
     kind, name = need_id.split(":", 1)
     context = Context(root=ctx.directory, config={}, block={}, namespace=ns, kubectl=deploy.kubectl("kubectl"), env={})
     ctx.attempt(lambda: types()[kind].fulfil(Need(type=kind, name=name, params={"path": path}), context))
+
+
+@when(parsers.parse('a check reports GitHub\'s {failure} for "{what}"'))
+def github_failure(ctx, failure, what):
+    from integrations.calls import Unavailable  # noqa: PLC0415
+
+    from pubdeploy.testing.world import refused  # noqa: PLC0415
+    from pubdeploy.types import github_refused  # noqa: PLC0415
+    said = {"refusal with HTTP 403": "Forbidden (HTTP 403)", "refusal with HTTP 500": "Server Error (HTTP 500)",
+            "refusal naming no status": "something went wrong"}
+    error = Unavailable("github.repo-ops", "settings-read", "gh is not installed") \
+        if failure == "unreachable gh" else refused("GET", "x", said[failure])
+    ctx.attempt(lambda: github_refused(error, what))
+
+
+@when(parsers.parse('the live GitHub client for the scratch directory asks for "{path}"'))
+def live_gh(ctx, path):
+    from pubdeploy.github import api, github_caller  # noqa: PLC0415
+    ctx.attempt(lambda: api(github_caller(ctx.directory))("GET", path, None))
+
+
+@when(parsers.parse('the live GitHub client for the scratch directory sets the secret "{name}" of "{repo}"'))
+def live_send(ctx, name, repo):
+    from pubdeploy.github import github_caller, setter  # noqa: PLC0415
+    ctx.attempt(lambda: setter(github_caller(ctx.directory))("secret", name, repo, "value"))
