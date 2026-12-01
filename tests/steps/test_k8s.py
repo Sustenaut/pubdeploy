@@ -178,12 +178,12 @@ def ready_sha(workflow):
     assert "GITHUB_SHA" not in text and text.count("github.sha") == 1  # ready's, outside a workflow_run
 
 
-@then("its ready job may read the repository's runs, and waits for main and, where there is one, integrations")
+@then("its ready job may read the repository's runs, and waits for ci and, where there is one, integrations")
 def ready_reads(workflow):
     data = workflow["data"]
     assert data["jobs"]["ready"]["permissions"] == {"actions": "read", "contents": "read"}
     inputs = data[True]["workflow_call"]["inputs"]  # YAML 1.1 reads "on" as true
-    assert inputs["require"]["default"] == "main ?integrations"
+    assert inputs["require"]["default"] == "ci ?integrations"
     assert inputs["wait"]["default"] == 30
 
 
@@ -224,7 +224,7 @@ def gh(tmp_path):
 
 
 def runs(text):
-    """'"main" passed and "integrations" passed' as the runs on the commit."""
+    """'"ci" passed and "integrations" passed' as the runs on the commit."""
     out = []
     for part in text.split(" and "):
         name, said = part.split('" ')
@@ -277,7 +277,7 @@ def run_script(ctx, tmp_path, monkeypatch, gh, text, env):
 
 @when("ready runs for the commit", target_fixture="result")
 def ready_runs(ctx, tmp_path, monkeypatch, gh):
-    return ready_requiring(ctx, tmp_path, monkeypatch, gh, "main ?integrations")
+    return ready_requiring(ctx, tmp_path, monkeypatch, gh, "ci ?integrations")
 
 
 @when(parsers.parse('ready runs for the commit, requiring "{require}"'), target_fixture="result")

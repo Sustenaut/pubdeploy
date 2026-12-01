@@ -32,51 +32,51 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When I parse the workflow "k8s-deploy.yml"
     Then its ready job runs for a workflow_run only when that run passed on a push to the default branch
     And its build and deploy jobs need ready, and check out, tag and deploy the commit ready gives
-    And its ready job may read the repository's runs, and waits for main and, where there is one, integrations
+    And its ready job may read the repository's runs, and waits for ci and, where there is one, integrations
 
   Scenario: ready gives the commit once every workflow it requires passed on it
-    Given the repository's workflows are "main, integrations, deploy"
-    And on the commit "main" passed and "integrations" passed
+    Given the repository's workflows are "ci, integrations, deploy"
+    And on the commit "ci" passed and "integrations" passed
     When ready runs for the commit
     Then it succeeds
-    And it prints "main passed on"
+    And it prints "ci passed on"
     And it prints "integrations passed on"
     And ready gives the commit
 
   Scenario: ready waits for a workflow still running
-    Given the repository's workflows are "main, integrations, deploy"
-    And on the commit "main" is running and "integrations" passed
-    And then "main" passed and "integrations" passed
+    Given the repository's workflows are "ci, integrations, deploy"
+    And on the commit "ci" is running and "integrations" passed
+    And then "ci" passed and "integrations" passed
     When ready runs for the commit
     Then it succeeds
-    And it prints "Waiting for main on"
+    And it prints "Waiting for ci on"
     And ready gives the commit
 
   Scenario: ready fails, naming the workflow, when one did not pass
-    Given the repository's workflows are "main, integrations, deploy"
-    And on the commit "main" failed and "integrations" passed
+    Given the repository's workflows are "ci, integrations, deploy"
+    And on the commit "ci" failed and "integrations" passed
     When ready runs for the commit
     Then it fails
-    And it prints "main did not pass on"
+    And it prints "ci did not pass on"
     And it prints "(failure): nothing deploys"
     And ready gives no commit
 
   Scenario: ready skips an optional workflow the repository lacks, and fails on a required one
-    Given the repository's workflows are "main, deploy"
-    And on the commit "main" passed and "integrations" passed
+    Given the repository's workflows are "ci, deploy"
+    And on the commit "ci" passed and "integrations" passed
     When ready runs for the commit
     Then it succeeds
     And it prints "has no workflow named integrations, so it is not waited for"
-    When ready runs for the commit, requiring "main lint"
+    When ready runs for the commit, requiring "ci lint"
     Then it fails
     And it prints "require: example/service has no workflow named lint"
 
   Scenario: ready fails when a workflow it requires never ran on the commit
-    Given the repository's workflows are "main, integrations, deploy"
+    Given the repository's workflows are "ci, integrations, deploy"
     And on the commit only "integrations" passed
     When ready runs for the commit
     Then it fails
-    And it prints "main has not run on a push of"
+    And it prints "ci has not run on a push of"
 
   Scenario: A commit the default branch has moved on from is not deployed, unless by hand
     Given the default branch has moved on from the commit
