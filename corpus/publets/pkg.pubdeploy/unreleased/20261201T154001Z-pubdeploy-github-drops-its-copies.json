@@ -1,4 +1,0 @@
-{
-  "category": "removed",
-  "change": "pubdeploy.github no longer has gh, ApiError, gh_set or origin, the copies of pubrules' client: it gives github_caller(root), api(caller, operation) and setter(caller). pubdeploy.testing's world raises GhRefused (built by pubdeploy.testing.world.refused) where it raised ApiError"
-}
