@@ -16,6 +16,7 @@ suite, unless PUBDEPLOY_BIN_DIR names another.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -27,6 +28,22 @@ import standin_provider
 from pubdeploy.testing.world import Providers, World
 
 os.environ.setdefault("PUBDEPLOY_BIN_DIR", str(Path(sys.executable).parent))
+
+
+# The releases pubrules pins where a scenario's repository names none: no scenario asks
+# GitHub for the latest.
+RELEASES = {"pubrel": "0.7.0",
+            "pubtest": {"version": "0.5.0", "wheel": "pubtestrules-0.5.0-py3-none-any.whl"},
+            "pubsec": {"version": "0.6.0", "wheel": "pubsec-0.6.0-py3-none-any.whl", "sha256": "0" * 64},
+            "pubdeploy": {"version": "0.12.0", "wheel": "pubdeploy-0.12.0-py3-none-any.whl", "sha256": "0" * 64}}
+
+
+@pytest.fixture(autouse=True)
+def release_state(tmp_path, monkeypatch):
+    """The release-state file every scenario's pubrules reads (PUBRULES_RELEASES)."""
+    path = tmp_path / "release-state.json"
+    path.write_text(json.dumps({"releases": RELEASES}))
+    monkeypatch.setenv("PUBRULES_RELEASES", str(path))
 
 
 @pytest.fixture(autouse=True)

@@ -75,7 +75,7 @@ on:
       require:
         description: The workflows, by name and space-separated, that must have passed on a push of the commit before it deploys; a name starting with ? only where the repository has it.
         type: string
-        default: main ?integrations
+        default: ci ?integrations
       wait:
         description: The minutes the ready job waits for those workflows to finish.
         type: number

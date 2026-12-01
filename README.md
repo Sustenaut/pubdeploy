@@ -72,12 +72,12 @@ jobs:
   only when that run passed on a push to the default branch: a pull
   request's or the merge queue's run of the same workflow skips every job.
   However it starts, `ready` then waits, up to `wait` minutes (30), for the
-  latest push run on the commit of each workflow `require` names (`main
+  latest push run on the commit of each workflow `require` names (`ci
   ?integrations`), and fails, naming it, if one did not pass. A name
   starting with `?` is waited for only where the repository has such a
-  workflow, so `integrations` counts wherever there is one. `main` is the
-  workflow `pubrules sync` writes for pushes to main; a repository whose CI
-  is another workflow names it in `require`, and in `workflow_run`.
+  workflow, so `integrations` counts wherever there is one. `ci` is the
+  workflow `pubrules sync` writes (pubrules 0.52.0 and later, in place of
+  `main`); a repository whose CI is another workflow names it in `require`, and in `workflow_run`.
 - The `build` job checks out that commit and builds `image`, tagged with it,
   with pubhost's `actions/docker-build` (its layer cache scoped to the image's name,
   and `build-args`), runs `check` with the image in `IMAGE`, and only then
