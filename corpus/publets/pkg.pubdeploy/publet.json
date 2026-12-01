@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.12.0 is released as v0.12.0 from commit cb84e261d11376f8fddf89c88cb2fda556be9a04.",
+      "content": "pubdeploy 0.13.0 is released as v0.13.0 from commit 98db9fb9f2677ec69802955a245701b93fc991d9.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.12.0",
+            "0.13.0",
             "pubdeploy --version",
-            "pubdeploy 0.12.0",
-            "v0.12.0",
-            "cb84e261d11376f8fddf89c88cb2fda556be9a04"
+            "pubdeploy 0.13.0",
+            "v0.13.0",
+            "98db9fb9f2677ec69802955a245701b93fc991d9"
           ]
         ]
       },
-      "scope": "the published release v0.12.0 of pubdeploy",
+      "scope": "the published release v0.13.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "cb84e261d11376f8fddf89c88cb2fda556be9a04"
+          "revision": "98db9fb9f2677ec69802955a245701b93fc991d9"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.12.0 was released on 2026-12-01 from commit cb84e261d11376f8fddf89c88cb2fda556be9a04 with these changes.",
+      "content": "pubdeploy 0.13.0 was released on 2026-12-01 from commit 98db9fb9f2677ec69802955a245701b93fc991d9 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,22 +58,18 @@
         "rows": [
           [
             "changed",
-            "ctx.gh and ctx.send are integrations.clients.gh's gh_api and gh_set on a Caller of the repository walked (pubint, now a dependency), so every GitHub call a walk makes is recorded in the call log and, under pubtest, replayed or recorded; their shapes, gh(method, path, body) and send(kind, name, repo, value, environment), are unchanged. A refusal is a GhRefused (its .status the HTTP status, or None); GitHub that cannot be asked (gh missing, every try timed out, or no gh given to a check) is Unavailable, and a built-in type reports it as unknown, saying GitHub could not be reached. The release and tag reads of `pubdeploy bump` go the same way"
-          ],
-          [
-            "removed",
-            "pubdeploy.github no longer has gh, ApiError, gh_set or origin, the copies of pubrules' client: it gives github_caller(root), api(caller, operation) and setter(caller). pubdeploy.testing's world raises GhRefused (built by pubdeploy.testing.world.refused) where it raised ApiError"
+            "k8s-deploy's require is `ci ?integrations` by default, the workflow pubrules 0.52.0 and later writes, in place of `main ?integrations`: a repository whose CI is still main.yml names main in require"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.12.0 of pubdeploy",
+      "scope": "the published release v0.13.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "cb84e261d11376f8fddf89c88cb2fda556be9a04"
+          "revision": "98db9fb9f2677ec69802955a245701b93fc991d9"
         }
       ]
     }

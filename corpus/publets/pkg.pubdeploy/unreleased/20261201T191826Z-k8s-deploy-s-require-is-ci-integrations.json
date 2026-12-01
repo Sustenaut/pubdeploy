@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "k8s-deploy's require is `ci ?integrations` by default, the workflow pubrules 0.52.0 and later writes, in place of `main ?integrations`: a repository whose CI is still main.yml names main in require"
-}
