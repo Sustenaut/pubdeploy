@@ -32,13 +32,14 @@ def sha256(url: str) -> str:
 
 def latest(wheel: str, gh: Any = None) -> tuple[str, str] | None:
     """The newest release's wheel of the same distribution, and its sha256; None when there is none."""
-    from .github import ApiError, gh as api  # noqa: PLC0415
+    from .github import api  # noqa: PLC0415
+    from .types import GITHUB_FAILED  # noqa: PLC0415
     m = WHEEL.fullmatch(wheel)
     if not m:
         return None
     try:
-        release = (gh or api)("GET", f"repos/{m['repo']}/releases/latest", None) or {}
-    except ApiError:
+        release = (gh or api(operation="release-read"))("GET", f"repos/{m['repo']}/releases/latest", None) or {}
+    except GITHUB_FAILED:
         return None
     for asset in release.get("assets") or []:
         name = str(asset.get("name", ""))

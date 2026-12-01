@@ -8,9 +8,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ..github import ApiError
 from ..model import Context, Need, Result
-from . import Base, github_refused, schema
+from . import GITHUB_FAILED, Base, github_refused, schema, status
 
 GITHUB_NAME = {"type": "string", "pattern": r"^(?!GITHUB_)[A-Z_][A-Z0-9_]*$",
                "x-phrase": "must be upper case letters, digits and _, not starting GITHUB_"}
@@ -71,8 +70,8 @@ class VariableEntry(Base):
         repo, variable, pointer = need.params["repository"], need.params["variable"], need.params["path"]
         try:
             found = ctx.gh("GET", f"repos/{repo}/actions/variables/{variable}", None) or {}
-        except ApiError as e:
-            if e.status == 404:
+        except GITHUB_FAILED as e:
+            if status(e) == 404:
                 return Result("missing", f"variable {variable} is not set in {repo}", fix=self.where(need))
             return github_refused(e, f"variable {variable} of {repo}")
         try:
@@ -103,8 +102,8 @@ def gate_value(ctx: Context, variable: str) -> tuple[str | None, Result | None]:
     """The gate variable's value, None when unset, or the result of a refusal."""
     try:
         found: Any = ctx.gh("GET", path(ctx.slug, "variable", variable, None), None) or {}
-    except ApiError as e:
-        if e.status == 404:
+    except GITHUB_FAILED as e:
+        if status(e) == 404:
             return None, None
         return None, github_refused(e, f"variable {variable}")
     return (found.get("value") if isinstance(found, dict) else None), None

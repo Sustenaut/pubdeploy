@@ -209,7 +209,7 @@ Feature: The tools `pubrules deploy check` reaches outside a test's fakes
 
     Examples:
       | does                                        | raised                 |
-      | asks GitHub for "repos/example-org/example" | ApiError               |
+      | asks GitHub for "repos/example-org/example" | Unavailable            |
       | fetches "https://example.example.eu"        | ConnectionRefusedError |
       | renders the manifests                       | Stop                   |
 

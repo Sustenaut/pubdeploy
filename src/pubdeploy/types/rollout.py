@@ -15,9 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..github import ApiError
 from ..model import Context, Need, Result
-from . import Base, at_once, github_refused, kubectl_json, kubectl_refused, schema
+from . import GITHUB_FAILED, Base, at_once, github_refused, status, kubectl_json, kubectl_refused, schema
 from .github import GITHUB_NAME, NO_ORIGIN, gate_value
 
 LAST = ("deploy.rollout", "service.health")
@@ -39,8 +38,8 @@ def dispatch(ctx: Context, workflow: str, branch: str) -> str:
 def set_variable(ctx: Context, name: str, value: str) -> None:
     try:
         ctx.gh("PATCH", f"repos/{ctx.slug}/actions/variables/{name}", {"name": name, "value": value})
-    except ApiError as e:
-        if e.status != 404:
+    except GITHUB_FAILED as e:
+        if status(e) != 404:
             raise
         ctx.gh("POST", f"repos/{ctx.slug}/actions/variables", {"name": name, "value": value})
 
@@ -67,7 +66,7 @@ class Gate(Base):
             set_variable(ctx, variable, "on")
             branch = default_branch(ctx)
             dispatch(ctx, workflow, branch)
-        except ApiError as e:
+        except GITHUB_FAILED as e:
             refused = github_refused(e, f"variable {variable}")
             return Result("missing", f"GitHub refused to set {variable} or run {workflow}", fix=refused.fix)
         return Result("ready", f"set {variable} on, and ran {workflow} on {branch}")
@@ -136,7 +135,7 @@ class Rollout(Base):
                     return Result("drift", f"{workflow} run {run.get('id')} ended {run.get('conclusion')}",
                                   fix=f"gh run view {run.get('id')} -R {ctx.slug} --log-failed")
                 return Result("ready", f"ran {workflow} on {branch}: run {run.get('id')} passed")
-        except ApiError as e:
+        except GITHUB_FAILED as e:
             return Result("missing", f"GitHub refused to run {workflow}", fix=github_refused(e, workflow).fix)
         return Result("drift", f"{workflow} on {branch} did not end in time",
                       fix=f"gh run list -R {ctx.slug} --workflow {workflow}")
@@ -152,8 +151,8 @@ class Rollout(Base):
                                                        f"?branch={branch}&event={event}&per_page=1", None)
                                                 for event in ("push", "workflow_run", "workflow_dispatch")])
             runs = [r for found in listings for r in (found or {}).get("workflow_runs") or []]
-        except ApiError as e:
-            if e.status == 404:
+        except GITHUB_FAILED as e:
+            if status(e) == 404:
                 return Result("missing", f"{workflow} is not a workflow of {ctx.slug}", fixable=False,
                               fix=f"push .github/workflows/{workflow} to {branch}")
             return github_refused(e, f"the runs of {workflow}")
