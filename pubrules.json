@@ -29,5 +29,6 @@
         "name": "pub-signing-key-pubdeploy"
       }
     }
-  ]
+  ],
+  "wheel": {"pypi": true, "release_commit": "src/pubdeploy/release-commit"}
 }
