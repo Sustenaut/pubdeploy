@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.13.0 is released as v0.13.0 from commit 98db9fb9f2677ec69802955a245701b93fc991d9.",
+      "content": "pubdeploy 0.14.0 is released as v0.14.0 from commit dc0736389e8f0761d89609357ce70874912b255c.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.13.0",
+            "0.14.0",
             "pubdeploy --version",
-            "pubdeploy 0.13.0",
-            "v0.13.0",
-            "98db9fb9f2677ec69802955a245701b93fc991d9"
+            "pubdeploy 0.14.0",
+            "v0.14.0",
+            "dc0736389e8f0761d89609357ce70874912b255c"
           ]
         ]
       },
-      "scope": "the published release v0.13.0 of pubdeploy",
+      "scope": "the published release v0.14.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "98db9fb9f2677ec69802955a245701b93fc991d9"
+          "revision": "dc0736389e8f0761d89609357ce70874912b255c"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.13.0 was released on 2026-12-01 from commit 98db9fb9f2677ec69802955a245701b93fc991d9 with these changes.",
+      "content": "pubdeploy 0.14.0 was released on 2026-12-07 from commit dc0736389e8f0761d89609357ce70874912b255c with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,32 @@
         ],
         "rows": [
           [
+            "internal",
+            "Move to the latest pub* releases"
+          ],
+          [
+            "internal",
+            "Move GitHub Actions to their latest releases"
+          ],
+          [
             "changed",
-            "k8s-deploy's require is `ci ?integrations` by default, the workflow pubrules 0.52.0 and later writes, in place of `main ?integrations`: a repository whose CI is still main.yml names main in require"
+            "The deploy block has a version, 2: a block without one is version 1, which pubdeploy reads as 2 and pubdeploy bump (the nightly, through pubrules bump) writes back as 2 (versions.py, a step per version). An auth.sign-in-client need takes roles, a list of {name, description?, set?} (set defaults to the name), in place of its single role, which version 1's step turns into roles: [{name}]. The check refuses a role named twice, a name or set that is controller, a description over 200 characters; register-app.py gets each name as --role, and the need's id is its first role's. pubdeploy applies no description or set: the access converger will"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.13.0 of pubdeploy",
+      "scope": "the published release v0.14.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "98db9fb9f2677ec69802955a245701b93fc991d9"
+          "revision": "dc0736389e8f0761d89609357ce70874912b255c"
         }
       ]
     }
   },
-  "created": "2026-12-01T00:00:00Z",
+  "created": "2026-12-07T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
