@@ -31,7 +31,8 @@ PARAMS = {"realm": "team", "client": CLIENT, "admin": "http://127.0.0.1:30180",
 @pytest.fixture
 def org():
     return {"repos": {}, "sets": {}, "people": {}, "live": None, "before": None, "refused": set(),
-            "server": [], "gh": [], "want": None, "problems": [], "notes": [], "plan": None, "result": None}
+            "server": [], "gh": [], "want": None, "problems": [], "notes": [], "plan": None, "result": None,
+            "deployments": [], "status": None, "script": True, "state": None, "apply_fails": False}
 
 
 def need_of(repo: str, client: str, roles: list) -> dict:
@@ -212,18 +213,26 @@ def context(org, root: Path) -> Context:
                 if repo in org["refused"]:
                     raise gh_refused(method, path, "HTTP 403: refused")
                 return {"content": base64.b64encode(json.dumps(config).encode()).decode()}
-        if path.startswith(f"repos/{OWNER}/release-state/deployments?"):
-            return []
-        if method == "POST" and path == f"repos/{OWNER}/release-state/deployments":
+        if path.startswith(f"repos/{OWNER}/release-state/deployments"):
+            if "deployments" in org["refused"] or (method == "POST" and "record" in org["refused"]):
+                raise gh_refused(method, path, "HTTP 403: refused")
+            if method == "GET" and "?" in path and "/statuses" not in path:
+                return org["deployments"]
+            if method == "GET":
+                return [{"state": "success"}]
+            if path.endswith("/statuses"):
+                return {"state": "success"}
             return {"id": 7}
-        if method == "POST" and path.endswith("/statuses"):
-            return {"state": "success"}
         raise AssertionError(f"unexpected GitHub call {method} {path}")
 
     def server(args: list[str], stdin: bytes | None) -> Ran:
         org["server"].append((args, stdin))
         if "--status" in args:
+            if org["status"] is not None:
+                return Ran(org["status"][0], "", org["status"][1])
             return Ran(0, json.dumps(live(org)))
+        if org["apply_fails"]:
+            return Ran(1, "put anna@example.org in the set data\n", "refused: no")
         plan = json.loads(json.loads(stdin.split(b"\n", 1)[0].decode().split("loads(", 1)[1].rsplit(")", 1)[0]))
         for op in plan["operations"]:  # the stand-in realm takes what it is given
             if op["op"] == "join":
@@ -232,8 +241,9 @@ def context(org, root: Path) -> Context:
 
     state = {"owner": OWNER, "repos": {r: {"project": "p", "board": True, "protect": True, "govern": False,
                                            "deploy": True} for r in org["repos"]}, "access": block(org)}
-    (root / "state.json").write_text(json.dumps(state))
-    (root / "converge.py").write_text("# the script\n")
+    (root / "state.json").write_text(org["state"] if org["state"] is not None else json.dumps(state))
+    if org["script"]:
+        (root / "converge.py").write_text("# the script\n")
     return Context.for_tests(root=root, gh=gh, server=server, slug=f"{OWNER}/release-state",
                              block={"needs": []})
 
@@ -286,3 +296,80 @@ def deployment_recorded(org, environment):
     made = [b for m, p, b in org["gh"] if m == "POST" and p.endswith("/deployments")]
     assert made and made[0]["environment"] == environment, org["gh"]
     assert [b for m, p, b in org["gh"] if m == "POST" and p.endswith("/statuses") and b["state"] == "success"]
+
+
+@then("it is not the fulfil's to fix")
+def not_fixable(org):
+    assert org["result"].fixable is False, org["result"]
+
+
+@given("that is what was last applied, recorded as a deployment")
+def applied_deployment(org):
+    sets = {n: {"permissions": e["permissions"], "members": e["members"]} for n, e in live(org)["sets"].items()}
+    org["deployments"] = [{"id": 3, "payload": json.dumps({"sets": sets})}]
+
+
+@given("GitHub refuses to show the deployments")
+def refuses_deployments(org):
+    org["refused"].add("deployments")
+
+
+@given("GitHub refuses to record deployments")
+def refuses_record(org):
+    org["refused"].add("record")
+
+
+@given(parsers.parse('the admin channel answers --status with exit {code:d} and "{said}"'))
+def status_answer(org, code, said):
+    org["status"] = (code, said)
+
+
+@given("there is no access-converge.py")
+def no_script(org):
+    org["script"] = False
+
+
+@given(parsers.parse("the state file is {text}"))
+def state_file(org, text):
+    org["state"] = text
+
+
+@given("the realm refuses the plan after one change")
+def apply_fails(org):
+    org["apply_fails"] = True
+
+
+@then("no deployment was recorded")
+def no_deployment(org):
+    assert not [p for m, p, _ in org["gh"] if m == "POST"], org["gh"]
+
+
+@then(parsers.parse('its details hold a line starting "{text}"'))
+def details_start(org, text):
+    assert any(d.startswith(text) for d in org["result"].details), org["result"].details
+
+
+@given(parsers.parse("the checkout's .git is {git}"))
+def checkout_git(world, git):
+    root = world.root / "checkout"
+    root.mkdir()
+    org_git = root / ".git"
+    sha = git.split()[-1]
+    if git.startswith("detached"):
+        org_git.mkdir()
+        (org_git / "HEAD").write_text(sha + "\n")
+    elif "loose" in git:
+        (org_git / "refs" / "heads").mkdir(parents=True)
+        (org_git / "HEAD").write_text("ref: refs/heads/main\n")
+        (org_git / "refs" / "heads" / "main").write_text(sha + "\n")
+    elif "packed" in git:
+        org_git.mkdir()
+        (org_git / "HEAD").write_text("ref: refs/heads/main\n")
+        (org_git / "packed-refs").write_text(f"# pack-refs with: peeled\n{sha} refs/heads/main\n")
+    world.checkout = root
+
+
+@then(parsers.parse('the checkout\'s commit is "{commit}"'))
+def checkout_commit(world, commit):
+    from pubdeploy.types.auth import head_commit
+    assert head_commit(world.checkout) == (None if commit == "none" else commit)

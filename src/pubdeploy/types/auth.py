@@ -280,7 +280,8 @@ ENVIRONMENT = "access"  # the GitHub deployment environment each applied fulfil 
 SECRET_REF = {"type": "object", "required": ["namespace", "name", "key"], "additionalProperties": False,
               "x-phrase": "must be an object with the namespace, name and key of the Secret on the server",
               "properties": {"namespace": WORD, "name": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]*$"},
-                             "key": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]+$"}}}
+                             "key": {"type": "string", "pattern": r"^[A-Za-z0-9_-]+$",
+                                     "x-phrase": "must be a key of letters, digits, _ and -"}}}
 
 
 def head_commit(root: Path) -> str | None:

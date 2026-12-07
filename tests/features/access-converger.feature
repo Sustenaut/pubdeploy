@@ -128,3 +128,100 @@ Feature: The access converger: the org's access config applied to a realm's clie
     When the auth.access need is fulfilled
     Then the admin channel was given the plan on standard input, not on the command line
     And a deployment in the environment "access" was recorded with a success status
+
+  Scenario: A realm that holds the config is ready
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    When the auth.access need is checked
+    Then its state is "ready"
+
+  Scenario: Differences it only reports leave the check drifted, and not the fulfil's to fix
+    Given the realm holds what the config wants
+    And the realm also has the set "old" and the permission "retired"
+    When the auth.access need is checked
+    Then its state is "drift"
+    And it is not the fulfil's to fix
+
+  Scenario: The last apply is read from the newest deployment whose newest status is success
+    Given the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    And the people are {"bob@example.org": {"sets": ["data"]}}
+    And the realm has the account "bob@example.org"
+    When the auth.access need is checked
+    Then its details hold "put bob@example.org in the set data (added in config)"
+
+  Scenario: Deployments GitHub won't show make the check unknown
+    Given GitHub refuses to show the deployments
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "the last applied access could not be read"
+
+  Scenario Outline: What the realm's script answers that the check can't use
+    Given the admin channel answers --status with exit <code> and "<said>"
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "<summary>"
+
+    Examples:
+      | code | said        | summary                                   |
+      | 127  | -           | the realm is read over the admin channel  |
+      | 1    | refused: no | access-converge.py --status gave no status |
+
+  Scenario: Without the script beside the repository, the check is unknown
+    Given there is no access-converge.py
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "no access-converge.py at converge.py"
+
+  Scenario Outline: A state file the converger cannot use blocks it
+    Given the state file is <state>
+    When the auth.access need is checked
+    Then its state is "blocked"
+    And its summary says "<summary>"
+
+    Examples:
+      | state                                       | summary                        |
+      | not json                                    | cannot be read                 |
+      | {"owner": "example-org", "repos": {}}       | has no access block            |
+      | {"owner": "example-org", "access": {}}      | the access block is not sound  |
+
+  Scenario: A config problem blocks the check, naming it
+    Given the people are {"anna@example.org": {"sets": ["ghost"]}}
+    When the auth.access need is checked
+    Then its state is "blocked"
+    And its details hold "access: people.anna@example.org is in ghost, a set no permission reaches"
+
+  Scenario: A plan the realm stops partway is a failed fulfil, with what was done
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm refuses the plan after one change
+    When the auth.access need is fulfilled
+    Then its state is "missing"
+    And its summary says "the realm took 1 of 2 changes"
+    And no deployment was recorded
+
+  Scenario: A deployment GitHub refuses to record leaves the fulfil done, and says so
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    And GitHub refuses to record deployments
+    When the auth.access need is fulfilled
+    Then its state is "ready"
+    And its details hold a line starting "not recorded as applied"
+
+  Scenario Outline: The commit a deployment is recorded at is read from .git
+    Given the checkout's .git is <git>
+    Then the checkout's commit is "<commit>"
+
+    Examples:
+      | git                                                                                    | commit                                   |
+      | detached at 0123456789abcdef0123456789abcdef01234567                                   | 0123456789abcdef0123456789abcdef01234567 |
+      | on main, a loose ref at 89abcdef0123456789abcdef0123456789abcdef                       | 89abcdef0123456789abcdef0123456789abcdef |
+      | on main, a packed ref at fedcba9876543210fedcba9876543210fedcba98                      | fedcba9876543210fedcba9876543210fedcba98 |
+      | missing                                                                                | none                                     |
+
+  Scenario: An override on another client is noted and left alone
+    Given the access sets are {"data": {"permissions": ["other.eu/thing"]}}
+    When the converger works out what the realm should hold
+    Then it notes "access: sets.data holds other.eu/thing, on a client this converger does not apply (example.eu): left alone"

@@ -221,6 +221,8 @@ def desired(roles: dict[str, dict[str, Any]], block: dict[str, Any], client: str
         for permission in entry.get("permissions") or []:
             on, role = permission.split("/", 1)
             if on != client:
+                notes.append(f"access: sets.{name} holds {permission}, on a client this converger does not apply "
+                             f"({client}): left alone")
                 continue
             if role not in roles:
                 problems_found.append(f"access: sets.{name} holds {permission}, which no need declares")
