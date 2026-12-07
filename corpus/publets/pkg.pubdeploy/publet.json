@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.14.1 is released as v0.14.1 from commit 19d63051ff8220a31c00032c96e968b8db07c98f.",
+      "content": "pubdeploy 0.14.2 is released as v0.14.2 from commit 67cb2002203ff6d2886745058799768bb91dfff8.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.14.1",
+            "0.14.2",
             "pubdeploy --version",
-            "pubdeploy 0.14.1",
-            "v0.14.1",
-            "19d63051ff8220a31c00032c96e968b8db07c98f"
+            "pubdeploy 0.14.2",
+            "v0.14.2",
+            "67cb2002203ff6d2886745058799768bb91dfff8"
           ]
         ]
       },
-      "scope": "the published release v0.14.1 of pubdeploy",
+      "scope": "the published release v0.14.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "19d63051ff8220a31c00032c96e968b8db07c98f"
+          "revision": "67cb2002203ff6d2886745058799768bb91dfff8"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.14.1 was released on 2026-12-07 from commit 19d63051ff8220a31c00032c96e968b8db07c98f with these changes.",
+      "content": "pubdeploy 0.14.2 was released on 2026-12-07 from commit 67cb2002203ff6d2886745058799768bb91dfff8 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "added",
-            "auth.permissions declares roles ({name, description?, set?}, checked as an auth.sign-in-client's) on a client that already exists and the service does not register; its check is the list's own, offline, and the access converger applies it. A deploy block without a namespace is off-cluster, for a service that runs elsewhere: it takes only version, providers and needs, its needs must touch no cluster (a need type's cluster attribute, false for auth.permissions), and nothing is implied; a block without a namespace whose needs touch the cluster is still missing its namespace"
+            "The access block of an org's release-state (state.json), version 1: controllers, set changes (a description, permissions CLIENT/ROLE added to a set) and people by lower-case address with their sets; pubdeploy owns it beside the needs whose roles land in the default sets. pubdeploy access-check [FILE] checks a state.json's block, access.problems a block"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.1 of pubdeploy",
+      "scope": "the published release v0.14.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "19d63051ff8220a31c00032c96e968b8db07c98f"
+          "revision": "67cb2002203ff6d2886745058799768bb91dfff8"
         }
       ]
     }
