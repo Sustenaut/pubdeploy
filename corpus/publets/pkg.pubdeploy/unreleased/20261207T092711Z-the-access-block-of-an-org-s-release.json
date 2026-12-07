@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The access block of an org's release-state (state.json), version 1: controllers, set changes (a description, permissions CLIENT/ROLE added to a set) and people by lower-case address with their sets; pubdeploy owns it beside the needs whose roles land in the default sets. pubdeploy access-check [FILE] checks a state.json's block, access.problems a block"
-}
