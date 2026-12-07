@@ -18,6 +18,13 @@ changes nothing and prints {"status": "none" | "waiting" | "registered"}:
 
 Without the admin channel it is unknown. Whether the person has the role on
 the access page is not checked: the fix names the page.
+
+`roles` lists the permissions the service declares, each a name, a
+description people read on the access page, and the permission set it lands
+in by default (`set`, its own name when not given). The names go to
+register-app.py as --role, as the client's roles. pubdeploy only checks the
+list (`param_problems`): which sets exist and who is in them is the org's
+access config, which the access converger applies, never this need.
 """
 
 from __future__ import annotations
@@ -33,6 +40,20 @@ from .net import HOST, HTTPS
 FILE = {"type": "string", "pattern": r"^(?!/)[A-Za-z0-9_./-]+$", "x-phrase": "must be a path from the repository"}
 WORD = {"type": "string", "pattern": r"^[a-z0-9][a-z0-9-]*$", "x-phrase": "must be a lower-case name"}
 KEYS = ["client-id", "client-secret"]
+# The access page's own role: held by whoever controls access, never declared by a service, never in a set.
+CONTROLLER = "controller"
+DESCRIPTION = 200
+ROLE = {"type": "object", "required": ["name"], "additionalProperties": False, "x-name": "a role",
+        "x-phrase": "must be an object with the role's name, and maybe its description and set",
+        "properties": {
+            "name": {**WORD, "description": "The permission's name, as the service checks it."},
+            "description": {"type": "string", "minLength": 1, "maxLength": DESCRIPTION,
+                            "x-phrase": f"must be a description of 1 to {DESCRIPTION} characters",
+                            "description": "What the permission lets a person do, as the access page shows it."},
+            "set": {**WORD, "description": "The permission set it lands in by default; its own name when not given."},
+        }}
+ROLES = {"type": "array", "minItems": 1, "items": ROLE,
+         "x-phrase": "must be a list of roles, each an object with a name"}
 # Run on the server, on python3's standard input: the client kept there,
 # applied as a Secret manifest on kubectl's standard input. argv: the
 # client's file, the Secret's name and its namespace, none of them a value.
@@ -52,7 +73,7 @@ class SignInClient(Base):
     budget = 6.0
     fulfil_budget = 120.0
     needs_of_context = ("server",)
-    schema = schema({"realm": WORD, "role": WORD, "auth": HTTPS, "domain": HOST, "host": HOST,
+    schema = schema({"realm": WORD, "roles": ROLES, "auth": HTTPS, "domain": HOST, "host": HOST,
                      "state": {"type": "string", "pattern": r"^/[A-Za-z0-9_./-]+$",
                                "x-phrase": "must be the directory on the server where the client is kept"},
                      "client_name": {"type": "string", "minLength": 1},
@@ -62,10 +83,26 @@ class SignInClient(Base):
                                 "properties": {"name": {"type": "string",
                                                         "pattern": r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"}},
                                 "x-phrase": "must be an object with the Secret's name"}},
-                    ("realm", "role", "auth", "domain", "state", "secret"))
+                    ("realm", "roles", "auth", "domain", "state", "secret"))
 
     def default_name(self, params: dict[str, Any]) -> str | None:
-        return params.get("role")
+        """The first role's name: the need's id, as it was when a client had one role."""
+        roles = params.get("roles")
+        first = roles[0] if isinstance(roles, list) and roles else None
+        return first.get("name") if isinstance(first, dict) and isinstance(first.get("name"), str) else None
+
+    def param_problems(self, params: dict[str, Any]) -> list[str]:
+        """What the schema cannot say of the roles: a name declared twice, and the controller."""
+        out, seen = [], set()
+        for i, role in enumerate(params["roles"]):
+            if role["name"] in seen:
+                out.append(f"roles[{i}].name {role['name']} is declared twice")
+            seen.add(role["name"])
+            for key in ("name", "set"):
+                if role.get(key) == CONTROLLER:
+                    out.append(f"roles[{i}].{key} must not be {CONTROLLER}: the controller is the access "
+                               f"page's own, and never in a set")
+        return out
 
     def secret_keys(self, params: dict[str, Any]) -> list[str]:
         return list(KEYS)
@@ -79,7 +116,7 @@ class SignInClient(Base):
         return ["python3", "-I", "-", "--state-dir", p["state"], "--auth", p["auth"], "--domain", p["domain"],
                 "--name", p.get("client_name", f"{p['domain']} {p['realm']} sites"),
                 "--redirect", f"https://{host}/oauth2/callback", "--logout", f"https://{host}/",
-                "--role", p["role"], *more]
+                *[a for r in p["roles"] for a in ("--role", r["name"])], *more]
 
     def status(self, need: Need, ctx: Context) -> tuple[dict[str, Any] | None, Result | None]:
         script = self.script(need, ctx)
@@ -109,7 +146,7 @@ class SignInClient(Base):
             command = " ".join(self.argv(need, ctx))
             return Result("blocked", f"the {domain} client is not registered: a person signs in", fixable=False,
                           fix=f"ssh root@<server> \"{command}\" < {self.script(need, ctx).name}: it prints a link and "
-                              f"a code; sign in there as the registrant, with the role {need.params['role']} on {page}")
+                              f"a code; sign in there as the registrant, with the role {need.params['roles'][0]['name']} on {page}")
         if found["status"] == "waiting":
             approvals = need.params.get("approvals")
             record = found.get("record") if isinstance(found.get("record"), dict) else {}

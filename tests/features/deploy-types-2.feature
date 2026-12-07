@@ -76,6 +76,64 @@ Feature: The need types phase 2 adds: a sign-in client, a storage tenant, a vari
     When I run pubdeploy "walk"
     Then "auth.sign-in-client:example" is unknown, "judged over the admin channel only"
 
+  Scenario: A client that declares several roles gives register-app.py each, and is named by the first
+    Given the service signs in with a client of example.eu
+    And the sign-in client's roles are [{"name": "convergence", "description": "Run fulfils", "set": "convergence"}, {"name": "docs-reviewers", "description": "Sign off docs"}]
+    And the client is "registered"
+    And the Secret "example-oidc" holds the client
+    When I run pubdeploy "walk"
+    Then "auth.sign-in-client:convergence" is ready, "the example.eu client is registered, and Secret example-oidc has its keys"
+    And register-app.py was given the roles "convergence" and "docs-reviewers"
+
+  Scenario: A role's description may be 200 characters
+    Given the service signs in with a client of example.eu
+    And the sign-in client's role "example" has a description of 200 characters
+    When I check the deploy block
+    Then there is no problem
+
+  Scenario: A role's description of more than 200 characters is refused
+    Given the service signs in with a client of example.eu
+    And the sign-in client's role "example" has a description of 201 characters
+    When I check the deploy block
+    Then the only problem is "deploy: needs[6] (auth.sign-in-client): roles[0].description must be a description of 1 to 200 characters"
+
+  Scenario Outline: Roles the check refuses are each one named phrase
+    Given the service signs in with a client of example.eu
+    And the sign-in client's roles are <roles>
+    When I check the deploy block
+    Then the only problem is "deploy: needs[6] (auth.sign-in-client): <phrase>"
+
+    Examples:
+      | roles                                               | phrase                                                                                            |
+      | []                                                  | roles must be a list of roles, each an object with a name                                         |
+      | "example"                                           | roles must be a list of roles, each an object with a name                                         |
+      | ["example"]                                         | roles[0] must be an object with the role's name, and maybe its description and set                |
+      | [{"description": "Sign off docs"}]                  | roles[0]: name is missing: the permission's name, as the service checks it                        |
+      | [{"name": "Docs"}]                                  | roles[0].name must be a lower-case name                                                           |
+      | [{"name": "docs", "set": "Docs Team"}]              | roles[0].set must be a lower-case name                                                            |
+      | [{"name": "docs", "description": ""}]               | roles[0].description must be a description of 1 to 200 characters                                 |
+      | [{"name": "docs", "owner": "data"}]                 | roles[0]: owner is not a setting of a role; it takes name, description and set                    |
+      | [{"name": "docs"}, {"name": "docs", "set": "data"}] | roles[1].name docs is declared twice                                                              |
+      | [{"name": "controller"}]                            | roles[0].name must not be controller: the controller is the access page's own, and never in a set |
+      | [{"name": "docs", "set": "controller"}]             | roles[0].set must not be controller: the controller is the access page's own, and never in a set  |
+
+  Scenario: A version 1 block's single role is read as a list of one
+    Given the service signs in with a client of example.eu
+    And the sign-in client names its one role as version 1 did, "example"
+    When I check the deploy block
+    Then there is no problem
+    And the plan has 1 "auth.sign-in-client:example"
+
+  Scenario: A version 2 block takes no single role
+    Given the service signs in with a client of example.eu
+    And the deploy block's "version" is 2
+    And the sign-in client names its one role as version 1 did, "example"
+    When I check the deploy block
+    Then the problems are
+      | problem                                                                                                                                                                                                                  |
+      | deploy: needs[6] (auth.sign-in-client): roles is missing                                                                                                                                                                 |
+      | deploy: needs[6] (auth.sign-in-client): role is not a setting of auth.sign-in-client; it takes type, name, after, unit, realm, roles, auth, domain, host, state, client_name, register_app, approvals, access and secret |
+
   # --- storage.tenant -------------------------------------------------------------
 
   Scenario: A tenant declared with its principals, and deployed, is ready

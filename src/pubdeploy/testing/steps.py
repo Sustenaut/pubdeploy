@@ -875,10 +875,37 @@ def signs_in(world):
     (world.root.parent / "auth" / "register-app.py").write_text("print('the registration')\n")
     (world.root.parent / "infra").mkdir(exist_ok=True)
     (world.root.parent / "infra" / "approvals.json").write_text("{}\n")
-    world.block["needs"].append({"type": "auth.sign-in-client", "realm": "team", "role": "example",
+    world.block["needs"].append({"type": "auth.sign-in-client", "realm": "team", "roles": [{"name": "example"}],
                                  "auth": "https://auth.example.eu/realms/team", "domain": "example.eu",
                                  "state": "/root/.config/example-auth/team",
                                  "approvals": "../infra/approvals.json", "secret": {"name": "example-oidc"}})
+
+
+@given(parsers.parse("the sign-in client's roles are {roles}"))
+def client_roles(world, roles):
+    entry(world, "auth.sign-in-client:example")["roles"] = value_of(roles)
+
+
+@given(parsers.parse('the sign-in client\'s role "{name}" has a description of {count:d} characters'))
+def role_described(world, name, count):
+    need = next(n for n in world.block["needs"] if n.get("type") == "auth.sign-in-client")
+    next(r for r in need["roles"] if r["name"] == name)["description"] = "d" * count
+
+
+@given(parsers.parse('the sign-in client names its one role as version 1 did, "{name}"'))
+def client_role_v1(world, name):
+    need = entry(world, "auth.sign-in-client:example")
+    del need["roles"]
+    need["role"] = name
+
+
+@then(parsers.parse('register-app.py was given the roles {names}'))
+def given_roles(world, names):
+    wanted = [n.strip().strip('"') for n in names.replace(" and ", ", ").split(",")]
+    runs = [argv for argv, _ in world.calls["server"] if argv[:3] == ["python3", "-I", "-"] and argv[3] == "--state-dir"]
+    assert runs, world.calls["server"]
+    for argv in runs:
+        assert [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "--role"] == wanted, argv
 
 
 @given(parsers.re(r'the client is "(?P<status>[a-z]+)"$'))

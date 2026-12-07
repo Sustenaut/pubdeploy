@@ -182,6 +182,8 @@ def load(root: Path, config: dict[str, Any] | None = None, ctx: Context | None =
     if config is None:
         from .config import read_config  # noqa: PLC0415
         config = read_config(root)
+    from .versions import upgraded  # noqa: PLC0415
+    config = upgraded(config)
     types = types or registered()
     if BLOCK not in config:
         return Plan(root, config, "", {}, [], [f"{BLOCK}: pubrules.json has no deploy block"])
@@ -241,6 +243,8 @@ def offline_lines(root: Path, config: dict[str, Any], ctx: Context | None = None
     offline need that could not be checked (no kustomize, no hosting block)
     is said, and fails nothing."""
     from .registry import load as registry  # noqa: PLC0415
+    from .versions import upgraded  # noqa: PLC0415
+    config = upgraded(config)
     loaded = registry()
     lines = [f"pubdeploy: warning: {w}" for w in loaded.warnings]
     from .units import names, problems as unit_problems  # noqa: PLC0415

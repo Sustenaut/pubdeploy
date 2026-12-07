@@ -182,7 +182,9 @@ class NeedType(Protocol):
     # And optionally: fulfil_budget (seconds a fulfil may take, at most 900,
     # default 60); grade_for(need), a need's own grade; requires(need), what
     # its fulfil needs of the context ("server", "kubectl-write",
-    # "write-token"); action(need, ctx), the plan's line; value(need, ctx),
+    # "write-token"); action(need, ctx), the plan's line; param_problems(params),
+    # what is wrong with a need whose keys its schema takes, as phrases;
+    # value(need, ctx),
     # the bytes a need with a `secret` puts in it; secret_keys(params), the
     # keys it fills when its secret names none.
 
