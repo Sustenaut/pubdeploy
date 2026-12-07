@@ -105,6 +105,10 @@ def no_server(_args: list[str], _input: bytes | None = None) -> Ran:
     return Ran(127, "", "no command runs on the server: not the admin channel")
 
 
+def no_kubectl(_args: list[str], _input: bytes | None = None) -> Ran:
+    return Ran(127, "", "no kubectl runs: the deploy block is off-cluster, with no namespace")
+
+
 def no_send(kind: str, name: str, _repo: str, _value: str, _environment: str | None = None) -> str | None:
     return f"gh {kind} set {name}: not given to this walk"
 

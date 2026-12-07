@@ -38,7 +38,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .model import Kubectl, Ran, Server, no_server
+from .model import Kubectl, Ran, Server, no_kubectl, no_server
 
 TIMEOUT = 30
 VERB = "kubectl-read"
@@ -165,10 +165,23 @@ class DeployChannel:
 
 @dataclass
 class Channels:
-    name: str  # admin, deploy, plain or plane
+    name: str  # admin, deploy, plain, plane or off-cluster
     kubectl: Kubectl
     server: Server
     connection: Connection | None = None  # the admin channel's
+
+
+# An off-cluster block's: no kubectl, no server, and no connection opened.
+OFF_CLUSTER = Channels("off-cluster", no_kubectl, no_server)
+
+
+def for_block(block: Mapping[str, Any], kubectl_command: str | None, server_host: str | None,
+              env: Mapping[str, str], unit: str = "") -> Channels:
+    """A unit's channels, as `channels` gives them; an off-cluster block (no namespace)
+    reaches no cluster, whatever --kubectl, --server and the environment say."""
+    if "namespace" not in block:
+        return OFF_CLUSTER
+    return channels(kubectl_command, server_host, env, unit)
 
 
 def channels(kubectl_command: str | None, server_host: str | None, env: Mapping[str, str],

@@ -54,3 +54,8 @@ Feature: An off-cluster deploy block, and the permissions a service declares on 
     When I check the deploy block
     Then there is no problem
     And the plan has 1 "auth.permissions:example.eu"
+
+  Scenario: A walk of an off-cluster block opens no channel to a cluster, offline or not
+    Given the deploy block is {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
+    When the walk's channels are chosen for the block, with --server "example-host" and --kubectl "kubectl --context example"
+    Then the channel is "off-cluster", and kubectl and the server answer "no "

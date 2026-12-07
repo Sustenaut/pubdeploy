@@ -224,13 +224,13 @@ def context(root: Path, config: dict[str, Any], offline: bool, kubectl_command: 
             unit: str | None = None) -> Context:
     """The context `pubdeploy walk` runs a unit in: the real tools."""
     from .github import api, github_caller, setter  # noqa: PLC0415
-    from .channels import channels  # noqa: PLC0415
+    from .channels import for_block  # noqa: PLC0415
     from .units import OFF_CLUSTER, unit_block  # noqa: PLC0415
     unit = unit or config[BLOCK].get("namespace", OFF_CLUSTER)
     github = github_caller(root)
     block = unit_block(config[BLOCK], unit)
     ns = namespace or block.get("namespace", OFF_CLUSTER)
-    reach = channels(kubectl_command, server, os.environ, ns)
+    reach = for_block(block, kubectl_command, server, os.environ, ns)
     if reach.connection is not None and not offline:
         reach.connection.open()  # a failure shows in the first check that uses it
     return Context(root=root, config=config, block=block, namespace=ns, kubectl=reach.kubectl,
