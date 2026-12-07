@@ -227,6 +227,23 @@ as the client's roles; the need's id is its first role's. pubdeploy checks
 the list and applies none of it: which sets there are and who is in them is
 the org's access config, which the access converger applies.
 
+`auth.permissions` declares roles the same way on a client that already
+exists and that the service does not register (`realm`, `client`, `roles`):
+a domain's client, say, whose roles another client of the realm carries in its
+tokens. Its check is the list's own, offline.
+
+A service off the cluster (a Cloudflare Pages site, say) has a block without
+a namespace. It takes only `version`, `providers` and `needs`, and its needs
+must be ones that touch no cluster (a type's `cluster` false: today
+`auth.permissions`). Nothing is implied and no workflow, overlay or units are
+looked at, and `pubrules sync` writes no service-needs workflow for it:
+
+```json
+"deploy": {"version": 2, "needs": [
+  {"type": "auth.permissions", "realm": "team", "client": "example.eu",
+   "roles": [{"name": "example-review", "description": "Read drafts under review", "set": "docs-reviewers"}]}]}
+```
+
 ```json
 {"type": "auth.sign-in-client", "realm": "team",
  "roles": [{"name": "convergence", "description": "Run and approve fulfils on the convergence page"},

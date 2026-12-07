@@ -59,15 +59,21 @@ DISPATCH = "  workflow_dispatch: {}"
 PERMISSIONS = "permissions: { actions: read, contents: read, packages: write }"
 
 
+# The one unit of an off-cluster block, which has no namespace to name it.
+OFF_CLUSTER = ""
+
+
 def names(block: dict[str, Any]) -> list[str]:
-    """The units, by name: the top level's first."""
+    """The units, by name: the top level's first. An off-cluster block has one, OFF_CLUSTER."""
+    if "namespace" not in block:
+        return [OFF_CLUSTER]
     return [block["namespace"], *sorted(block.get("units") or {})]
 
 
 def unit_block(block: dict[str, Any], unit: str) -> dict[str, Any]:
     """The block as one unit sees it: its own namespace, overlay, gate and host."""
     shared = {k: v for k, v in block.items() if k not in ("units", *OWN)}
-    if unit == block["namespace"]:
+    if unit == block.get("namespace", OFF_CLUSTER):
         own = {k: block[k] for k in OWN if k in block}
     else:
         own = dict((block.get("units") or {})[unit])
@@ -91,7 +97,10 @@ def deploys(text: str) -> list[tuple[str, str]] | None:
 
 
 def problems(root: Path, block: dict[str, Any]) -> list[str]:
-    """What is wrong with the workflow for the units: none when it calls no k8s-deploy.yml."""
+    """What is wrong with the workflow for the units: none when it calls no k8s-deploy.yml,
+    or the block is off-cluster."""
+    if "namespace" not in block:
+        return []
     workflow = block.get("workflow", DEFAULT_WORKFLOW)
     path = root / WORKFLOWS / workflow
     try:

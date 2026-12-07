@@ -472,12 +472,12 @@ class World:
 
     def context(self, config: dict[str, Any] | None = None, offline: bool = False,
                 namespace: str | None = None, unit: str | None = None) -> Context:
-        from pubdeploy.units import unit_block  # noqa: PLC0415
+        from pubdeploy.units import OFF_CLUSTER, unit_block  # noqa: PLC0415
         config = config or self.config
-        unit = unit or config["deploy"]["namespace"]
+        unit = unit or config["deploy"].get("namespace", OFF_CLUSTER)
         block = unit_block(config["deploy"], unit)
         return Context(root=self.root, config=config, block=block, unit=unit,
-                       namespace=namespace or block["namespace"],
+                       namespace=namespace or block.get("namespace", OFF_CLUSTER),
                        kubectl=FakeKubectl(self.cluster, self.calls["kubectl"], self.slow, self.channel),
                        channel=self.channel, bitwarden_writer=self.writer,
                        server=FakeServer(self) if self.admin and self.channel != "deploy" else no_server,

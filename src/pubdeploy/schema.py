@@ -199,6 +199,34 @@ def need_problems(entry: Any, i: int, types: dict[str, NeedType], root: Path,
     return out
 
 
+# What an off-cluster block (one without a namespace) takes.
+OFF_CLUSTER = ("version", "providers", "needs")
+
+
+def off_cluster_problems(block: dict[str, Any], root: Path, types: dict[str, NeedType]) -> list[str]:
+    """What is wrong with a block without a namespace: a service off the cluster, which
+    lists needs that touch none (a type's `cluster` false), and has nothing implied, no
+    workflow, overlay or units looked at. Without needs, or with one that touches the
+    cluster, it is a block missing its namespace."""
+    cluster = [e for e in block.get("needs") or [] if isinstance(e, dict)
+               and getattr(types.get(e.get("type")), "cluster", False)]
+    if not block.get("needs") or cluster:
+        about = block_schema()["properties"]["namespace"]["description"]
+        return [f"deploy: namespace is missing: {about[0].lower()}{about[1:].rstrip('.')}"]
+    out = [f"deploy: {key} is no setting of an off-cluster block (one without a namespace); "
+           f"it takes {listed(list(OFF_CLUSTER))}" for key in block if key not in OFF_CLUSTER]
+    offered = [p["distribution"] for p in block.get("providers", [])]
+    for i, entry in enumerate(block["needs"]):
+        found = need_problems(entry, i, types, root, offered)
+        if not found and "unit" in entry:
+            found = [f"deploy: needs[{i}]: an off-cluster block has no units"]
+        out += found
+    if out:
+        return out
+    from .implied import build  # noqa: PLC0415
+    return build({BLOCK: block}, types, root=root)[1]
+
+
 def problems(config: dict[str, Any], root: Path, types: dict[str, NeedType] | None = None) -> list[str]:
     """What is wrong with pubrules.json's deploy block: phrases, none when it is sound.
     It opens no file but to see that the workflow, the overlay and each
@@ -212,6 +240,8 @@ def problems(config: dict[str, Any], root: Path, types: dict[str, NeedType] | No
     out = [phrase(BLOCK, *found) for found in validate(block, block_schema())]
     if out or not isinstance(block, dict):
         return out
+    if "namespace" not in block:
+        return off_cluster_problems(block, root, types)
     from .units import names, unit_block  # noqa: PLC0415
     workflow = block.get("workflow", DEFAULT_WORKFLOW)
     if not (root / WORKFLOWS / workflow).is_file():

@@ -190,12 +190,14 @@ def load(root: Path, config: dict[str, Any] | None = None, ctx: Context | None =
     from .units import unit_block  # noqa: PLC0415
     if bad := problems(config, root, types):
         return Plan(root, config, "", {}, [], bad)
-    unit = unit or config[BLOCK]["namespace"]
+    from .units import OFF_CLUSTER  # noqa: PLC0415
+    unit = unit or config[BLOCK].get("namespace", OFF_CLUSTER)
     block = unit_block(config[BLOCK], unit)
-    ns = namespace or block["namespace"]
+    ns = namespace or block.get("namespace", OFF_CLUSTER)
     rendered = ctx.rendered if ctx else renderer(root, block.get("overlay", DEFAULT_OVERLAY))
     try:
-        found = k8s.collect(k8s.documents(rendered()), ns)
+        # An off-cluster block has no manifests to read.
+        found = k8s.collect(k8s.documents(rendered()), ns) if "namespace" in block else None
     except (Stop, ValueError, yaml.YAMLError):
         found = None  # k8s.secrets-declared says why
     needs, bad = build(config, types, root=root, namespace=ns, found=found, unit=unit)
@@ -222,13 +224,13 @@ def context(root: Path, config: dict[str, Any], offline: bool, kubectl_command: 
             unit: str | None = None) -> Context:
     """The context `pubdeploy walk` runs a unit in: the real tools."""
     from .github import api, github_caller, setter  # noqa: PLC0415
-    from .channels import channels  # noqa: PLC0415
-    from .units import unit_block  # noqa: PLC0415
-    unit = unit or config[BLOCK]["namespace"]
+    from .channels import for_block  # noqa: PLC0415
+    from .units import OFF_CLUSTER, unit_block  # noqa: PLC0415
+    unit = unit or config[BLOCK].get("namespace", OFF_CLUSTER)
     github = github_caller(root)
     block = unit_block(config[BLOCK], unit)
-    ns = namespace or block["namespace"]
-    reach = channels(kubectl_command, server, os.environ, ns)
+    ns = namespace or block.get("namespace", OFF_CLUSTER)
+    reach = for_block(block, kubectl_command, server, os.environ, ns)
     if reach.connection is not None and not offline:
         reach.connection.open()  # a failure shows in the first check that uses it
     return Context(root=root, config=config, block=block, namespace=ns, kubectl=reach.kubectl,
