@@ -561,6 +561,28 @@ And every repository with a `with-secrets.json` gets the managed
 `with-secrets`: an older copied script is why `bitwarden.*` needs were
 unknown, and `pubrules sync --check` says so.
 
+## Who may use what: the access block
+
+Services declare their permissions in their needs' `roles` (`auth.sign-in-client`,
+`auth.permissions`), each landing in a default set. What the org does beyond that is the
+`access` block of its private release-state's `state.json`, which pubdeploy owns too, so
+one package versions both shapes; the access converger applies them to the realm.
+
+```json
+"access": {"version": 1,
+           "controllers": ["owner@example.eu"],
+           "sets": {"docs-reviewers": {"description": "Sign off docs",
+                                       "permissions": ["example.eu/docs-reviewers", "example.eu/example-review"]}},
+           "people": {"someone@example.org": {"sets": ["data", "docs-reviewers"]}}}
+```
+
+`controllers` lists at least one address; a controller is in no set. `sets` changes a set's
+description and adds permissions (`CLIENT/ROLE`) to it, never taking any from its defaults.
+`people` lists each person by their address in lower case, with their sets. `pubdeploy
+access-check [FILE]` checks a `state.json`'s block (`access.py`): names, addresses, and the
+rules that hold within the block. What needs the needs (a set no permission reaches, a set
+nobody declares) is the converger's to say.
+
 ## Developing
 
 ```sh
