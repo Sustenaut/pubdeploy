@@ -16,6 +16,8 @@ and making it; and the checks a deploy to Kubernetes runs.
     pubdeploy k8s preflight|diagnose     before an apply, and after a failed rollout
     pubdeploy sync-check [--check]       what `pubrules sync` runs of pubdeploy's
     pubdeploy bump                       what `pubrules bump` runs of pubdeploy's
+    pubdeploy access-check [FILE]        the access block of a release-state's state.json
+                                         (FILE, default state.json): who may use what
 
 A repository runs its pinned pubdeploy as ./pubdeploy, which `pubrules sync`
 writes beside ./pubrules where pubrules.json has a deploy block, with each
@@ -90,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--check", action="store_true", help="fail when the deploy block is wrong")
     commands.add_parser("bump", help="move deploy.providers and the uses of pubdeploy's workflows to the "
                                      "latest releases: what pubrules bump runs")
+    p = commands.add_parser("access-check", help="check the access block of a release-state's state.json: "
+                                                 "who may use what; exit 1 when it is wrong")
+    p.add_argument("file", nargs="?", type=Path, default=Path("state.json"), help="the state.json (default: here)")
     args = parser.parse_args(given)
     root = Path.cwd()
     if args.command == "types":
@@ -109,6 +114,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "executor":
         from .executor import main as executor  # noqa: PLC0415
         return executor(args.engine, args.run, args.journal, root)
+    if args.command == "access-check":
+        from .access import check_file  # noqa: PLC0415
+        lines, failed = check_file(args.file)
+        for line in lines:
+            print(line, file=sys.stderr if failed else sys.stdout)
+        return 1 if failed else 0
     if args.command == "bump":
         from .hooks import bump  # noqa: PLC0415
         for line in bump(root):
