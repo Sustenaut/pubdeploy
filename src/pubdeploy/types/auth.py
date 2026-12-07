@@ -270,3 +270,232 @@ class SignInClient(Base):
         held["@"] = value
         approvals.write_text(json.dumps(held, indent=2) + "\n", encoding="utf-8")
         return Result("ready", f"wrote the approval record into {need.params['approvals']}: commit it, merge, apply")
+
+
+# The admin client's secret is set on the server, from the Secret there, by the shell the
+# script runs under: its value never leaves the server, nor is on a command line.
+ADMIN_SHELL = ('export AUTH_CONFIG_CLIENT_SECRET="$(k3s kubectl -n "$1" get secret "$2" -o "jsonpath={.data.$3}" '
+               '| base64 -d)" KEYCLOAK_ADMIN_URL="$4"; shift 4; exec python3 -I - "$@"')
+ENVIRONMENT = "access"  # the GitHub deployment environment each applied fulfil is recorded in
+SECRET_REF = {"type": "object", "required": ["namespace", "name", "key"], "additionalProperties": False,
+              "x-phrase": "must be an object with the namespace, name and key of the Secret on the server",
+              "properties": {"namespace": WORD, "name": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]*$"},
+                             "key": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]+$"}}}
+
+
+def head_commit(root: Path) -> str | None:
+    """The commit the checkout is at, read from .git without running git: None when it can't be."""
+    import re  # noqa: PLC0415
+    git = root / ".git"
+    try:
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref: "):
+            ref = head[5:]
+            loose = git / ref
+            if loose.is_file():
+                head = loose.read_text(encoding="utf-8").strip()
+            else:
+                packed = (git / "packed-refs").read_text(encoding="utf-8")
+                head = next((line.split()[0] for line in packed.splitlines() if line.endswith(" " + ref)), "")
+    except OSError:
+        return None
+    return head if re.fullmatch(r"[0-9a-f]{40}", head) else None
+
+
+def plan_head(operations: dict[str, Any]) -> bytes:
+    """The plan, put in front of access-converge.py on its standard input: never on argv."""
+    return f"PLAN = __import__('json').loads({json.dumps(json.dumps(operations))})\n".encode()
+
+
+class Access(Base):
+    """auth.access: the access converger. It applies the org's access config to a realm's
+    client: the permissions every repository's needs declare (auth.sign-in-client,
+    auth.permissions), each in its default set, and release-state's access block (the sets
+    the org changes, the people and their sets). Declared once, in release-state's own
+    deploy block, off the cluster: it needs the admin channel only.
+
+    The check reads, through GitHub, the pubrules.json of every repository the state file
+    has deploy on, and the realm through auth's access-converge.py --status over the admin
+    channel; what to change is access.plan's, offline. A repository whose needs cannot be read
+    makes the check unknown: it is never taken as declaring nothing, which would take every
+    permission it declares from its sets. The fulfil runs the plan's operations through
+    access-converge.py, the plan on its standard input. What it only reports (controllers,
+    sets and permissions nothing declares, switched-off accounts) it never changes."""
+    type = "auth.access"
+    grade = "auto"
+    budget = 10.0
+    fulfil_budget = 300.0
+    cluster = False
+    needs_of_context = ("server",)
+    schema = schema({"realm": WORD,
+                     "client": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]*$",
+                                "x-phrase": "must be a client's id, in lower case, such as example.eu"},
+                     "state": FILE, "converge": FILE,
+                     "admin": {"type": "string", "pattern": r"^https?://", "x-phrase": "must be the admin API's address",
+                               "description": "Keycloak's admin API, as the server reaches it."},
+                     "admin_secret": {**SECRET_REF, "description": "The Secret on the server holding the admin "
+                                                                     "client's secret."}},
+                    ("realm", "client", "admin", "admin_secret"))
+
+    def default_name(self, params: dict[str, Any]) -> str | None:
+        return params.get("realm") if isinstance(params.get("realm"), str) else None
+
+    def script(self, need: Need, ctx: Context) -> Path:
+        return Path(ctx.root) / need.params.get("converge", "../auth/access-converge.py")
+
+    def argv(self, need: Need, *more: str) -> list[str]:
+        """access-converge.py under the shell that sets the admin client's secret on the server
+        (ADMIN_SHELL): the Secret's namespace, name and key and the admin API's address are the
+        shell's first four arguments, shifted off, so the script is given its own only."""
+        ref = need.params["admin_secret"]
+        return ["sh", "-c", ADMIN_SHELL, "sh", ref["namespace"], ref["name"], ref["key"], need.params["admin"], *more]
+
+    def last_applied(self, ctx: Context) -> tuple[dict[str, Any] | None, str | None]:
+        """What the last successful fulfil applied, from the payload of the newest deployment in the
+        access environment whose newest status is success; and the problem reading it, if any.
+        None and no problem when nothing was applied yet."""
+        from . import GITHUB_FAILED  # noqa: PLC0415
+        try:
+            deployments = ctx.gh("GET", f"repos/{ctx.slug}/deployments?environment={ENVIRONMENT}&per_page=20", None) or []
+            for deployment in deployments:
+                statuses = ctx.gh("GET", f"repos/{ctx.slug}/deployments/{deployment['id']}/statuses?per_page=1",
+                                  None) or []
+                if statuses and statuses[0].get("state") == "success":
+                    payload = deployment.get("payload")
+                    if isinstance(payload, str):
+                        payload = json.loads(payload)
+                    return (payload if isinstance(payload, dict) else None), None
+        except GITHUB_FAILED as e:
+            return None, f"the last applied access could not be read from {ctx.slug}'s deployments ({type(e).__name__})"
+        except ValueError:
+            return None, "the last access deployment's payload is not JSON"
+        return None, None
+
+    def record(self, want: dict[str, Any], ctx: Context, applied: int) -> str:
+        """The deployment that says this fulfil applied `want` at the checkout's commit."""
+        from . import GITHUB_FAILED  # noqa: PLC0415
+        ref = head_commit(Path(ctx.root)) or "main"
+        try:
+            made = ctx.gh("POST", f"repos/{ctx.slug}/deployments",
+                          {"ref": ref, "environment": ENVIRONMENT, "auto_merge": False, "required_contexts": [],
+                           "description": f"the access converger applied {applied} change(s)",
+                           "payload": {"sets": want["sets"]}})
+            ctx.gh("POST", f"repos/{ctx.slug}/deployments/{made['id']}/statuses",
+                   {"state": "success", "description": "applied"})
+        except (*GITHUB_FAILED, KeyError, TypeError) as e:
+            return f"not recorded as applied ({type(e).__name__}): the next check reads the last record before this one"
+        return f"recorded as applied at {ref[:12]} (deployment environment {ENVIRONMENT})"
+
+    def configs(self, owner: str, names: list[str], ctx: Context) -> tuple[dict[str, Any], Result | None]:
+        """Each repository's pubrules.json at its default branch, through GitHub; the one this
+        walk runs in from its own checkout."""
+        import base64  # noqa: PLC0415
+        from . import GITHUB_FAILED, at_once  # noqa: PLC0415
+        out: dict[str, Any] = {}
+        own = [n for n in names if f"{owner}/{n}".lower() == ctx.slug.lower() and (Path(ctx.root) / "pubrules.json").is_file()]
+        for name in own:
+            out[name] = json.loads((Path(ctx.root) / "pubrules.json").read_text(encoding="utf-8"))
+        rest = [n for n in names if n not in own]
+        answers = at_once(ctx.gh, [("GET", f"repos/{owner}/{n}/contents/pubrules.json", None) for n in rest],
+                          keep_errors=True)
+        for name, found in zip(rest, answers, strict=True):
+            if isinstance(found, GITHUB_FAILED):
+                return out, Result("unknown", f"the needs of {owner}/{name} could not be read, so what it declares "
+                                              "is unknown", fix=f"see that GitHub answers for {owner}/{name} "
+                                                                f"({type(found).__name__})")
+            try:
+                out[name] = json.loads(base64.b64decode((found or {}).get("content") or ""))
+            except ValueError:
+                return out, Result("unknown", f"{owner}/{name}'s pubrules.json is not JSON",
+                                   fix=f"fix pubrules.json in {owner}/{name}")
+        return out, None
+
+    def reckon(self, need: Need, ctx: Context) -> tuple[dict[str, Any] | None, Result | None, list[str]]:
+        """The plan, or the result that stops it, and notes."""
+        from .. import access  # noqa: PLC0415
+        p = need.params
+        path = Path(ctx.root) / p.get("state", access.FILE)
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            return None, Result("blocked", f"{path.name} cannot be read ({type(e).__name__})", fixable=False), []
+        block = state.get(access.BLOCK) if isinstance(state, dict) else None
+        if block is None:
+            return None, Result("blocked", f"{path.name} has no access block", fixable=False), []
+        found = access.problems(block)
+        if found:
+            return None, Result("blocked", "the access block is not sound", fixable=False, details=found), []
+        names = sorted(n for n, roles in (state.get("repos") or {}).items()
+                       if isinstance(roles, dict) and roles.get("deploy"))
+        configs, failed_read = self.configs(state.get("owner", ""), names, ctx)
+        if failed_read is not None:
+            return None, failed_read, []
+        roles, clashes = access.declared(configs, p["realm"], p["client"])
+        want, problems_found, notes = access.desired(roles, block, p["client"])
+        if clashes or problems_found:
+            return None, Result("blocked", "the access config cannot be applied as it stands", fixable=False,
+                                details=clashes + problems_found), notes
+        script = self.script(need, ctx)
+        if not script.is_file():
+            return None, Result("unknown", f"no access-converge.py at {p.get('converge', '../auth/access-converge.py')}",
+                                fix="clone the auth repository beside this one, or give the need's converge"), notes
+        ran = ctx.server(self.argv(need, "--status", "--realm", p["realm"], "--client", p["client"]),
+                         script.read_bytes())
+        if ran.returncode == 127:
+            return None, Result("unknown", "the realm is read over the admin channel only",
+                                fix="run the walk with --server HOST, the admin channel"), notes
+        try:
+            live = json.loads(ran.stdout)
+        except ValueError:
+            live = None
+        if ran.returncode != 0 or not isinstance(live, dict):
+            said = (ran.stderr.strip().splitlines() or [f"exit {ran.returncode}"])[-1][:300]
+            return None, Result("unknown", "access-converge.py --status gave no status", fix=said), notes
+        before, unread = self.last_applied(ctx)
+        if unread:
+            return None, Result("unknown", unread, fix=f"see that GitHub answers for {ctx.slug}"), notes
+        found = access.plan(want, live, before)
+        found["want"] = want
+        return found, None, notes
+
+    def check(self, need: Need, ctx: Context) -> Result:
+        found, stopped, notes = self.reckon(need, ctx)
+        if stopped is not None:
+            return stopped
+        ops, reports = found["operations"], found["reports"]
+        if ops:
+            return Result("drift", f"{len(ops)} change{'' if len(ops) == 1 else 's'} to the realm {need.params['realm']}"
+                                   f"{f', and {len(reports)} to report' if reports else ''}",
+                          fix="run the walk with --fulfil: the Approve applies the lines listed",
+                          details=[o["line"] for o in ops] + reports + notes)
+        if reports:
+            return Result("drift", f"{len(reports)} difference{'' if len(reports) == 1 else 's'} the converger only "
+                                   "reports", fix="see each line: a pull request, a hand step, or an explicit Approve",
+                          details=reports + notes, fixable=False)
+        return Result("ready", f"the realm {need.params['realm']} holds the access config", details=notes)
+
+    def action(self, need: Need, ctx: Context) -> str:
+        return f"apply the access config to the realm {need.params['realm']}: the plan's lines"
+
+    def fulfil(self, need: Need, ctx: Context) -> Result:
+        found, stopped, _ = self.reckon(need, ctx)
+        if stopped is not None:
+            return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
+        ops = found["operations"]
+        if ops:
+            p = need.params
+            body = {"realm": p["realm"], "client": p["client"],
+                    "operations": [{k: v for k, v in o.items() if k != "line"} for o in ops]}
+            ran = ctx.server(self.argv(need), plan_head(body) + self.script(need, ctx).read_bytes())
+            if ran.returncode != 0:
+                done = [line for line in ran.stdout.splitlines() if line.strip()]
+                result = failed(f"the realm took {len(done)} of {len(ops)} changes", ran)
+                result.details = done
+                return result
+        after = self.check(need, ctx)
+        if after.state == "ready" or not after.fixable:
+            recorded = self.record(found["want"], ctx, len(ops))
+            return Result("ready", f"applied {len(ops)} change{'' if len(ops) == 1 else 's'} to the realm "
+                                   f"{need.params['realm']}", details=[o["line"] for o in ops] + [recorded] + after.details)
+        return Result(after.state, f"applied {len(ops)} changes, and the realm still differs: {after.summary}",
+                      fix=after.fix, details=after.details)

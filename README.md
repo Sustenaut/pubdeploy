@@ -583,6 +583,35 @@ access-check [FILE]` checks a `state.json`'s block (`access.py`): names, address
 rules that hold within the block. What needs the needs (a set no permission reaches, a set
 nobody declares) is the converger's to say.
 
+### The access converger: auth.access
+
+Declared once, in release-state's own deploy block (off the cluster):
+
+```json
+{"type": "auth.access", "realm": "team", "client": "example.eu",
+ "admin": "http://127.0.0.1:30180",
+ "admin_secret": {"namespace": "auth", "name": "auth-secrets", "key": "config-client-secret"}}
+```
+
+Its check reads the `pubrules.json` of every repository the state file has `deploy` on,
+through GitHub (one it cannot read makes the check unknown: never "declares nothing"), and the
+realm through auth's `access-converge.py --status` over the admin channel, under a shell that
+sets the admin client's secret from the Secret on the server. `access.plan` says what to
+change, each a line the Approve shows:
+
+- grants config gives and Keycloak lacks: "missing in Keycloak", or "added in config" when a
+  last apply is recorded; one applied before and gone since was taken away outside config,
+  and is reported, never put back;
+- access Keycloak gives beyond config (a member, a permission in a set): taken away;
+- a new person: an account and the invitation, the only email the converger causes;
+- sets and permissions nothing declares, and controllers: reported only (deleting takes an
+  explicit Approve of its own; controllers are changed by hand); switched-off or removed
+  accounts are off-limits.
+
+The fulfil puts the plan in front of `access-converge.py` on its standard input, and records
+what it applied as a GitHub deployment in the environment `access` (its payload the sets it
+applied), which the next check reads as the last apply.
+
 ## Developing
 
 ```sh
