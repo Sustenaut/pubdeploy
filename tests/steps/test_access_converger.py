@@ -369,7 +369,12 @@ def checkout_git(world, git):
     world.checkout = root
 
 
-@then(parsers.parse('the checkout\'s commit is "{commit}"'))
-def checkout_commit(world, commit):
+@when("the converger reads the checkout's commit")
+def reads_commit(org, world):
     from pubdeploy.types.auth import head_commit
-    assert head_commit(world.checkout) == (None if commit == "none" else commit)
+    org["commit"] = head_commit(world.checkout)
+
+
+@then(parsers.parse('the checkout\'s commit is "{commit}"'))
+def checkout_commit(org, commit):
+    assert org["commit"] == (None if commit == "none" else commit)

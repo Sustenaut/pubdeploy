@@ -212,6 +212,7 @@ Feature: The access converger: the org's access config applied to a realm's clie
 
   Scenario Outline: The commit a deployment is recorded at is read from .git
     Given the checkout's .git is <git>
+    When the converger reads the checkout's commit
     Then the checkout's commit is "<commit>"
 
     Examples:
