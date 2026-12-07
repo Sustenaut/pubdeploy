@@ -75,3 +75,8 @@ Feature: The access block of an org's release-state: who may use what
     When I run pubdeploy "access-check"
     Then it fails
     And stderr mentions "access: state.json cannot be read as JSON (JSONDecodeError)"
+
+  Scenario: access-check reads no file outside the working directory
+    When I run pubdeploy "access-check" "/etc/hostname"
+    Then it fails
+    And stderr mentions "the state.json"

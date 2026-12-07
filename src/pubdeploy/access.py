@@ -135,7 +135,10 @@ def problems(block: Any) -> list[str]:
 
 
 def check_file(path: Path) -> tuple[list[str], bool]:
-    """`pubdeploy access-check`: the access block of a state.json, as lines, and whether it fails."""
+    """`pubdeploy access-check`: the access block of a state.json, as lines, and whether it fails.
+    The file must be in the working directory (or a temporary one): pubdeploy stops otherwise."""
+    from .config import confined  # noqa: PLC0415
+    path = confined(path, "the state.json")
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
