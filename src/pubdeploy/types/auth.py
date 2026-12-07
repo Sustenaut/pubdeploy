@@ -67,6 +67,52 @@ sys.exit(subprocess.run(["k3s", "kubectl", "apply", "-f", "-"], input=manifest.e
 '''
 
 
+def roles_problems(roles: list[dict[str, Any]]) -> list[str]:
+    """What the schema cannot say of a list of roles: a name declared twice, and the controller."""
+    out, seen = [], set()
+    for i, role in enumerate(roles):
+        if role["name"] in seen:
+            out.append(f"roles[{i}].name {role['name']} is declared twice")
+        seen.add(role["name"])
+        for key in ("name", "set"):
+            if role.get(key) == CONTROLLER:
+                out.append(f"roles[{i}].{key} must not be {CONTROLLER}: the controller is the access "
+                           f"page's own, and never in a set")
+    return out
+
+
+class Permissions(Base):
+    """auth.permissions: the permissions a service declares on a client that already
+    exists in a realm, one it does not register: a domain's client, say, whose roles a
+    client of the realm's own carries in its tokens for a service off the cluster. The roles are as an auth.sign-in-client's.
+    pubdeploy checks the list and applies none of it, as for a sign-in client: the
+    access converger does, from the org's access config. It touches no cluster, so an
+    off-cluster deploy block may hold it; its check is the list's own, offline."""
+    type = "auth.permissions"
+    grade = "none"
+    offline = True
+    cluster = False
+    schema = schema({"realm": WORD,
+                     "client": {"type": "string", "pattern": r"^[a-z0-9][a-z0-9.-]*$",
+                                "x-phrase": "must be a client's id, in lower case, such as example.eu",
+                                "description": "The client the roles are on."},
+                     "roles": ROLES},
+                    ("realm", "client", "roles"))
+
+    def default_name(self, params: dict[str, Any]) -> str | None:
+        return params.get("client") if isinstance(params.get("client"), str) else None
+
+    def param_problems(self, params: dict[str, Any]) -> list[str]:
+        return roles_problems(params["roles"])
+
+    def check(self, need: Need, ctx: Context) -> Result:
+        roles = need.params["roles"]
+        return Result("ready", f"{len(roles)} permission{'' if len(roles) == 1 else 's'} declared on the "
+                               f"{need.params['client']} client of the realm {need.params['realm']}, "
+                               "for the access converger to apply",
+                      details=[r["name"] for r in roles])
+
+
 class SignInClient(Base):
     type = "auth.sign-in-client"
     grade = "auto"
@@ -92,17 +138,7 @@ class SignInClient(Base):
         return first.get("name") if isinstance(first, dict) and isinstance(first.get("name"), str) else None
 
     def param_problems(self, params: dict[str, Any]) -> list[str]:
-        """What the schema cannot say of the roles: a name declared twice, and the controller."""
-        out, seen = [], set()
-        for i, role in enumerate(params["roles"]):
-            if role["name"] in seen:
-                out.append(f"roles[{i}].name {role['name']} is declared twice")
-            seen.add(role["name"])
-            for key in ("name", "set"):
-                if role.get(key) == CONTROLLER:
-                    out.append(f"roles[{i}].{key} must not be {CONTROLLER}: the controller is the access "
-                               f"page's own, and never in a set")
-        return out
+        return roles_problems(params["roles"])
 
     def secret_keys(self, params: dict[str, Any]) -> list[str]:
         return list(KEYS)

@@ -25,7 +25,7 @@ from typing import Any
 
 from .contract import NEEDS, problems
 from .model import NeedType
-from .types.auth import SignInClient
+from .types.auth import Permissions, SignInClient
 from .types.github import VariableEntry
 from .types.k8s import CronJob, JobOnce, Jwks, Manifests, Namespace, SecretsDeclared
 from .types.net import Health, Site, Tenant, Upstream
@@ -33,7 +33,7 @@ from .types.rollout import Gate, Rollout
 
 GROUP = NEEDS
 BUILTIN: tuple[NeedType, ...] = (Namespace(), SecretsDeclared(), Manifests(), CronJob(), JobOnce(), Jwks(), VariableEntry(), Gate(),
-                                 Upstream(), Site(), Tenant(), Rollout(), Health(), SignInClient())
+                                 Upstream(), Site(), Tenant(), Rollout(), Health(), SignInClient(), Permissions())
 PUBDEPLOY = "pubdeploy"
 # The types that hold a secret's value, which pubsec offers: the walk implies
 # several (a secret's k8s.secret, the secrets block's github.*), so a plan

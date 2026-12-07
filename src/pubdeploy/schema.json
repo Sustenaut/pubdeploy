@@ -2,12 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Sustenaut/pubdeploy/blob/main/src/pubdeploy/schema.json",
   "title": "pubrules.json's deploy block",
-  "description": "What a service needs before it deploys. Each need's own keys are its type's schema (pubdeploy types).",
+  "description": "What a service needs before it deploys. Each need's own keys are its type's schema (pubdeploy types). A block without a namespace is off-cluster: a service that runs elsewhere (Cloudflare, say) lists the needs that touch no cluster, such as auth.permissions, and nothing is implied.",
   "type": "object",
-  "x-phrase": "must be an object, with namespace and maybe version, host, workflow, gate, overlay, units, providers and needs",
-  "required": [
-    "namespace"
-  ],
+  "x-phrase": "must be an object, with namespace (or, off the cluster, needs) and maybe version, host, workflow, gate, overlay, units, providers and needs",
+  "required": [],
   "additionalProperties": false,
   "properties": {
     "version": {

@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "auth.permissions declares roles ({name, description?, set?}, checked as an auth.sign-in-client's) on a client that already exists and the service does not register; its check is the list's own, offline, and the access converger applies it. A deploy block without a namespace is off-cluster, for a service that runs elsewhere: it takes only version, providers and needs, its needs must touch no cluster (a need type's cluster attribute, false for auth.permissions), and nothing is implied; a block without a namespace whose needs touch the cluster is still missing its namespace"
+}

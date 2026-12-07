@@ -88,9 +88,10 @@ def build(config: dict[str, Any], types: dict[str, NeedType], root: Any = None, 
     the rendered manifests read. A unit's needs are those whose `unit` names
     it, and those that name none."""
     from .units import unit_block  # noqa: PLC0415
-    unit = unit or config["deploy"]["namespace"]
+    from .units import OFF_CLUSTER  # noqa: PLC0415
+    unit = unit or config["deploy"].get("namespace", OFF_CLUSTER)
     block = unit_block(config["deploy"], unit)
-    ns = namespace or block["namespace"]
+    ns = namespace or block.get("namespace", OFF_CLUSTER)
     problems = []
     out = Builder()
     written: dict[str, str] = {}
@@ -109,6 +110,8 @@ def build(config: dict[str, Any], types: dict[str, NeedType], root: Any = None, 
         written[need.id] = text
         out.needs[need.id] = need
     explicit = list(out.needs.values())
+    if "namespace" not in block:  # off-cluster: its needs, and nothing implied
+        return out.needs, problems
 
     out.add("k8s.namespace", ns, {}, "namespace")
     out.add("deploy.rollout", ns, {}, "namespace")

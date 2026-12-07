@@ -22,6 +22,9 @@ class Base:
     fulfil_budget = FULFIL_BUDGET
     offline = False
     singleton = False
+    # Whether the need touches the cluster: one that does not may stand in an off-cluster
+    # deploy block, one without a namespace (schema.py).
+    cluster = True
     needs_of_context: tuple[str, ...] = ()  # what requires() says, for every need of the type
     # How a live run treats it (machine.py): `serial` chains a kind's needs one after the
     # other; `stop` is what a Stop does while it is fulfilled: signal (end the walk),
