@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The deploy block has a version, 2: a block without one is version 1, which pubdeploy reads as 2 and pubdeploy bump (the nightly, through pubrules bump) writes back as 2 (versions.py, a step per version). An auth.sign-in-client need takes roles, a list of {name, description?, set?} (set defaults to the name), in place of its single role, which version 1's step turns into roles: [{name}]. The check refuses a role named twice, a name or set that is controller, a description over 200 characters; register-app.py gets each name as --role, and the need's id is its first role's. pubdeploy applies no description or set: the access converger will"
+}

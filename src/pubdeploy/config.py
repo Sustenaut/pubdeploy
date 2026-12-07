@@ -29,7 +29,8 @@ def read_config(root: Path) -> dict[str, Any]:
     config = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         sys.exit(f"pubdeploy: {CONFIG} must be an object")
-    return config
+    from .versions import upgraded  # noqa: PLC0415
+    return upgraded(config)
 
 
 # A copy of pubrules's refs.owner.

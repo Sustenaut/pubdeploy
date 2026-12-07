@@ -36,7 +36,8 @@ pubdeploy's:
   which `pubrules sync` adds. It no longer seeds a scheduled walk's caller: the convergence engine walks
   every deploy service. `pubdeploy sync-check [--check]` runs it alone.
 - **`sustenaut.bump`**, `bump(root) -> lines`: `pubrules bump` calls it after
-  moving pubrules's own pins. It moves each `deploy.providers` wheel to its
+  moving pubrules's own pins. It writes the deploy block at the version this
+  pubdeploy reads (below), moves each `deploy.providers` wheel to its
   latest release, then this repository's uses of pubdeploy's reusable
   workflows to the pubdeploy that `deploy.providers` names, and rewrites a
   caller of k8s-deploy.yml still started by `push` to `workflow_run`.
@@ -194,6 +195,7 @@ nothing:
 
 ```json
 "deploy": {
+  "version": 2,
   "namespace": "example",
   "host": "example.example.eu",
   "workflow": "deploy.yml",
@@ -209,7 +211,31 @@ nothing:
 }
 ```
 
-`namespace` is the only key it must have. `workflow` (default `deploy.yml`)
+`namespace` is the only key it must have. `version` is the block's shape, 2;
+a block without one is version 1, which pubdeploy reads as 2 and `pubdeploy
+bump` (the nightly, through `pubrules bump`) writes back as 2, through each
+version's step in turn (`versions.py`). Version 2 lists a sign-in client's
+`roles`, where version 1 named one `role`: the step makes `role: NAME`
+`roles: [{"name": NAME}]`.
+
+An `auth.sign-in-client` need's `roles` are the permissions the service
+declares: each a `name` (lower case, never `controller`, once in the list), a
+`description` the access page shows (at most 200 characters) and the
+permission `set` it lands in by default (its own name when left out; a set
+that already exists, made by hand, is fine). The names go to register-app.py
+as the client's roles; the need's id is its first role's. pubdeploy checks
+the list and applies none of it: which sets there are and who is in them is
+the org's access config, which the access converger applies.
+
+```json
+{"type": "auth.sign-in-client", "realm": "team",
+ "roles": [{"name": "convergence", "description": "Run and approve fulfils on the convergence page"},
+           {"name": "docs-reviewers", "description": "Sign off documents under review", "set": "docs-reviewers"}],
+ "auth": "https://auth.example.eu/realms/team", "domain": "example.eu", "state": "/root/.config/example-auth/team",
+ "secret": {"name": "convergence-oidc"}}
+```
+
+`workflow` (default `deploy.yml`)
 must be in `.github/workflows`, and `overlay` (default `k8s`) must hold a
 `kustomization.yaml`. Each need has a `type`, maybe a `name` (each type has a
 default; a need's id is `TYPE:NAME`), maybe `after`, the ids it waits for,

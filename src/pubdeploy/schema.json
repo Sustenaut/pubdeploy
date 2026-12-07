@@ -4,12 +4,17 @@
   "title": "pubrules.json's deploy block",
   "description": "What a service needs before it deploys. Each need's own keys are its type's schema (pubdeploy types).",
   "type": "object",
-  "x-phrase": "must be an object, with namespace and maybe host, workflow, gate, overlay, units, providers and needs",
+  "x-phrase": "must be an object, with namespace and maybe version, host, workflow, gate, overlay, units, providers and needs",
   "required": [
     "namespace"
   ],
   "additionalProperties": false,
   "properties": {
+    "version": {
+      "description": "The block's version, 2. A block without one is version 1, which pubdeploy reads as 2 and `pubdeploy bump` writes as 2.",
+      "const": 2,
+      "x-phrase": "must be 2, or left out for version 1"
+    },
     "namespace": {
       "description": "The k3s namespace the service runs in.",
       "type": "string",

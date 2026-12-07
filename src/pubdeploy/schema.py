@@ -190,6 +190,7 @@ def need_problems(entry: Any, i: int, types: dict[str, NeedType], root: Path,
     out = [phrase(label, *found) for found in validate(entry, need_schema(kind))]
     if out:
         return out
+    out += [f"{label}: {p}" for p in getattr(kind, "param_problems", lambda _params: [])(entry)]
     if name is None and kind.default_name(entry) is None and not getattr(kind, "singleton", False):
         out.append(f"{label}: it needs a name")
     for path in getattr(kind, "files", lambda _params: [])(entry):
@@ -205,6 +206,8 @@ def problems(config: dict[str, Any], root: Path, types: dict[str, NeedType] | No
     if types is None:
         from .registry import types as registered  # noqa: PLC0415
         types = registered()
+    from .versions import upgraded  # noqa: PLC0415
+    config = upgraded(config)
     block = config.get(BLOCK)
     out = [phrase(BLOCK, *found) for found in validate(block, block_schema())]
     if out or not isinstance(block, dict):

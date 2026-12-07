@@ -62,7 +62,8 @@ Feature: What pubrules calls of pubdeploy (hooks.py), and that pubdeploy imports
       """
       [
         "updated  .github/workflows/deploy-check.yml (pubdeploy@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v0.2.0)",
-        "updated  .github/workflows/deploy.yml (pubdeploy@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v0.2.0)"
+        "updated  .github/workflows/deploy.yml (pubdeploy@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v0.2.0)",
+        "updated  pubrules.json (deploy block version 1 -> 2)"
       ]
       """
     And the file ".github/workflows/deploy.yml" includes "k8s-deploy.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v0.2.0"
@@ -92,7 +93,7 @@ Feature: What pubrules calls of pubdeploy (hooks.py), and that pubdeploy imports
 
   Scenario: Bump without pubdeploy in providers moves no workflow
     Given a scratch directory
-    And a file "pubrules.json" holding "{"kind": "service", "deploy": {"namespace": "example"}}"
+    And a file "pubrules.json" holding "{"kind": "service", "deploy": {"version": 2, "namespace": "example"}}"
     And GitHub reads the tag "v0.2.0" of Sustenaut/pubdeploy as the commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     When pubdeploy's workflows are bumped
     Then the result is "[]"

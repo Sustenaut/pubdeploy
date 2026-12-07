@@ -7,8 +7,9 @@ imports nothing of the walk:
   the convergence engine walks every deploy service, and a repository's own
   deploy-check.yml caller, where one is left, is its own to remove. `pubrules sync` calls it after its own work, and
   `--check` fails when it says so. `pubdeploy sync-check` runs it alone.
-- `sustenaut.bump`, `bump(root) -> lines`: each deploy.providers entry moved
-  to its latest release, then this repository's uses of pubdeploy's
+- `sustenaut.bump`, `bump(root) -> lines`: the deploy block written at the
+  version this pubdeploy reads (versions.py's steps, run in turn), each
+  deploy.providers entry moved to its latest release, then this repository's uses of pubdeploy's
   reusable workflows moved to the pubdeploy deploy.providers names, a caller
   of k8s-deploy.yml still started by `push` rewritten to `workflow_run`.
   `pubrules bump` calls it after moving pubrules's own pins; `pubdeploy bump`
@@ -63,7 +64,8 @@ def bump(root: Path, gh: Any = None, find: Any = None) -> list[str]:
     path = root / "pubrules.json"
     if not path.is_file():
         return []
-    out = providers(root, gh, find)
+    from .versions import rewrite  # noqa: PLC0415
+    out = rewrite(root) + providers(root, gh, find)
     deploy = json.loads(path.read_text(encoding="utf-8")).get(BLOCK)
     listed = deploy.get("providers") if isinstance(deploy, dict) else None
     ours = next((p for p in listed or [] if isinstance(p, dict) and p.get("distribution") == "pubdeploy"), None)
