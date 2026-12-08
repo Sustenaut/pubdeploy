@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.16.1 is released as v0.16.1 from commit 55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c.",
+      "content": "pubdeploy 0.16.2 is released as v0.16.2 from commit d3d8bef5bda36342e6cb2c166440a5d5a179a741.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.16.1",
+            "0.16.2",
             "pubdeploy --version",
-            "pubdeploy 0.16.1",
-            "v0.16.1",
-            "55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c"
+            "pubdeploy 0.16.2",
+            "v0.16.2",
+            "d3d8bef5bda36342e6cb2c166440a5d5a179a741"
           ]
         ]
       },
-      "scope": "the published release v0.16.1 of pubdeploy",
+      "scope": "the published release v0.16.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c"
+          "revision": "d3d8bef5bda36342e6cb2c166440a5d5a179a741"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.16.1 was released on 2026-12-08 from commit 55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c with these changes.",
+      "content": "pubdeploy 0.16.2 was released on 2026-12-08 from commit d3d8bef5bda36342e6cb2c166440a5d5a179a741 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "added",
-            "auth.access reaches the realm on the plane: with cluster_admin and script it reads access-converge.py through GitHub at the default branch's newest commit and runs it in the walk's own process, a check as the realm's view-only client (AUTH_ACCESS_READER_SECRET), a fulfil as the admin client whose secret it reads from admin_secret's Secret with its own kubectl. An off-cluster block's executor.namespace says its fulfils run as the engine's Job in that namespace"
+            "fixed",
+            "--unit \"\" names an off-cluster block's one unit in walk and machine, as its journal names it: the engine's Fulfil and a live run's Job pass it"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.16.1 of pubdeploy",
+      "scope": "the published release v0.16.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c"
+          "revision": "d3d8bef5bda36342e6cb2c166440a5d5a179a741"
         }
       ]
     }
