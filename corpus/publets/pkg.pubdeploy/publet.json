@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.14.2 is released as v0.14.2 from commit 67cb2002203ff6d2886745058799768bb91dfff8.",
+      "content": "pubdeploy 0.14.3 is released as v0.14.3 from commit 6c01892e9766f9c3ee148c8a80638b1277ce0be0.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.14.2",
+            "0.14.3",
             "pubdeploy --version",
-            "pubdeploy 0.14.2",
-            "v0.14.2",
-            "67cb2002203ff6d2886745058799768bb91dfff8"
+            "pubdeploy 0.14.3",
+            "v0.14.3",
+            "6c01892e9766f9c3ee148c8a80638b1277ce0be0"
           ]
         ]
       },
-      "scope": "the published release v0.14.2 of pubdeploy",
+      "scope": "the published release v0.14.3 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "67cb2002203ff6d2886745058799768bb91dfff8"
+          "revision": "6c01892e9766f9c3ee148c8a80638b1277ce0be0"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.14.2 was released on 2026-12-07 from commit 67cb2002203ff6d2886745058799768bb91dfff8 with these changes.",
+      "content": "pubdeploy 0.14.3 was released on 2026-12-08 from commit 6c01892e9766f9c3ee148c8a80638b1277ce0be0 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,23 @@
         "rows": [
           [
             "added",
-            "The access block of an org's release-state (state.json), version 1: controllers, set changes (a description, permissions CLIENT/ROLE added to a set) and people by lower-case address with their sets; pubdeploy owns it beside the needs whose roles land in the default sets. pubdeploy access-check [FILE] checks a state.json's block, access.problems a block"
+            "auth.access, the access converger, declared once in an org's release-state: it reads the roles every repository with deploy on declares (auth.sign-in-client on its domain's client, auth.permissions on its client) through GitHub, and the access block, works out the sets, permissions and members the realm should hold (access.declared, access.desired) and plans the changes (access.plan), reads and changes the realm through auth's access-converge.py over the admin channel (the plan on its standard input, the admin secret set on the server from its Secret), and records each applied fulfil as a GitHub deployment in the environment access, whose payload is what it applied: access taken outside config since then is reported, never put back. Deleting sets or permissions and changing controllers are reported only; switched-off accounts are off-limits; a repository whose needs can't be read makes the check unknown"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.2 of pubdeploy",
+      "scope": "the published release v0.14.3 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "67cb2002203ff6d2886745058799768bb91dfff8"
+          "revision": "6c01892e9766f9c3ee148c8a80638b1277ce0be0"
         }
       ]
     }
   },
-  "created": "2026-12-07T00:00:00Z",
+  "created": "2026-12-08T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
