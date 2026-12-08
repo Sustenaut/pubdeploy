@@ -25,6 +25,12 @@ Feature: pubrules deploy check walks every need, and changes nothing
     Then "k8s.manifests:k8s/admin/network-policy.yaml" is drift, "differs from what is in the cluster (1 object)"
     And it prints "kubectl apply --server-side --force-conflicts -f k8s/admin/network-policy.yaml, as an admin"
 
+  Scenario: A manifest file's objects are asked about once per namespace, and the absent ones are missing
+    Given the admin manifests also hold a ServiceAccount "runner" in "example" and a ClusterRole "runner-read"
+    When I run pubdeploy "check"
+    Then "k8s.manifests:k8s/admin/network-policy.yaml" is missing, "ServiceAccount/runner, ClusterRole/runner-read from k8s/admin/network-policy.yaml are not in example"
+    And kubectl was asked once in "example" about the manifests' 3 objects
+
   Scenario: Objects applied client-side are compared, their fields' owner taken over in the dry run alone
     Given the cluster's objects were applied client-side
     When I run pubdeploy "check"

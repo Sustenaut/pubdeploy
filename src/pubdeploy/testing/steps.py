@@ -1143,6 +1143,28 @@ def job_completed(world, job, hours):
         "succeeded": 1, "completionTime": (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")}})
 
 
+@given(parsers.parse('the admin manifests also hold a ServiceAccount "{account}" in "{ns}" and a ClusterRole "{role}"'))
+def manifests_hold_more(world, account, ns, role):
+    path = world.root / "k8s/admin/network-policy.yaml"
+    path.write_text(path.read_text() + f"""---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {{name: {account}, namespace: {ns}}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {{name: {role}}}
+rules: []
+""")
+
+
+@then(parsers.parse('kubectl was asked once in "{ns}" about the manifests\' {count:d} objects'))
+def asked_once(world, ns, count):
+    gets = [c for c in world.calls["kubectl"] if c[:3] == ["-n", ns, "get"] and "--ignore-not-found" in c]
+    assert len(gets) == 1, gets
+    assert len([a for a in gets[0] if "/" in a]) == count, gets[0]
+
+
 @given("the cluster's objects differ from the manifests")
 def objects_differ(world):
     world.cluster["diff_code"] = 1

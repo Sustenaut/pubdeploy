@@ -163,7 +163,7 @@ class Manifests(Base):
     online, each object in it is in the cluster."""
     type = "k8s.manifests"
     grade = "auto"
-    budget = 5.0
+    budget = 10.0
     fulfil_budget = 60.0
     offline = True
     needs_of_context = ("kubectl-write",)
@@ -217,13 +217,21 @@ class Manifests(Base):
                     (d.get("metadata") or {}).get("namespace") or ctx.namespace) for d in docs]
         if ctx.offline:
             return Result("ready", f"{path} holds {len(objects)} object{'s' * (len(objects) != 1)}")
+        # One get per namespace, not per object: over the admin channel each call is a round trip,
+        # and a file of a few dozen objects across namespaces must fit the check's budget.
         missing = []
+        by_ns: dict[str, list[tuple[str, str]]] = {}
         for kind, name, ns in objects:
-            ran = ctx.kubectl(["-n", ns, "get", f"{kind.lower()}/{name}", "-o", "name"])
-            if ran.returncode != 0 and not not_found(ran):
-                return kubectl_refused(ran, ns, f"{kind} objects")
+            by_ns.setdefault(ns, []).append((kind, name))
+        for ns, wanted in by_ns.items():
+            ran = ctx.kubectl(["-n", ns, "get", *[f"{kind.lower()}/{name}" for kind, name in wanted],
+                               "--ignore-not-found", "-o", "name"])
             if ran.returncode != 0:
-                missing.append(f"{kind}/{name}")
+                return kubectl_refused(ran, ns, f"{', '.join(sorted({kind for kind, _ in wanted}))} objects")
+            # `-o name` says kind.group/name: the kind before its group is the file's, lower-cased.
+            found = {(line.split("/", 1)[0].split(".", 1)[0], line.split("/", 1)[1])
+                     for line in ran.stdout.split() if "/" in line}
+            missing += [f"{kind}/{name}" for kind, name in wanted if (kind.lower(), name) not in found]
         if missing:
             return Result("missing", f"{', '.join(missing)} from {path} {'is' if len(missing) == 1 else 'are'} "
                                      f"not in {ctx.namespace}", fix=f"kubectl apply -f {path}, as an admin")
