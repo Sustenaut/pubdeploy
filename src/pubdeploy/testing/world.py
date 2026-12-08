@@ -127,6 +127,9 @@ class FakeKubectl:
                                   for n in sorted((space or {}).get("secrets", {}))))
         if kind in ("deployment", "job") and name is None:
             return Ran(0, json.dumps({"items": (space or {}).get(kind, [])}))
+        if "--ignore-not-found" in rest:  # objects by kind/name, as `-o name` says those that are there
+            held_objects = (space or {}).get("objects", set())
+            return Ran(0, "".join(f"{_with_group(o)}\n" for o in rest if o != "--ignore-not-found" and o in held_objects))
         if "/" in kind:
             found = space is not None and kind in space["objects"]
             return Ran(0, kind) if found else Ran(1, "", f'Error from server (NotFound): "{kind}" not found')
@@ -579,3 +582,12 @@ def walk_needs(world: World, needs: Iterable[Need] | None = None, types: dict[st
         journal = fulfilling(journal, kinds, context, wanted)
     world.journal = journal.document()
     return world.journal
+
+
+def _with_group(obj: str) -> str:
+    """`kind/name` as `kubectl get -o name` prints it: with its API group, for a kind that has one."""
+    kind, name = obj.split("/", 1)
+    group = {"clusterrole": "rbac.authorization.k8s.io", "clusterrolebinding": "rbac.authorization.k8s.io",
+             "role": "rbac.authorization.k8s.io", "rolebinding": "rbac.authorization.k8s.io",
+             "networkpolicy": "networking.k8s.io"}.get(kind)
+    return f"{kind}.{group}/{name}" if group else obj

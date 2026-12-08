@@ -739,6 +739,22 @@ def budget(monkeypatch, kind, seconds):
     monkeypatch.setattr(builtin(kind), "budget", seconds)
 
 
+@given(parsers.parse('the need "{need_id}" allows its check {seconds:g} seconds'))
+def allows_check(world, need_id, seconds):
+    entry(world, need_id)["check_seconds"] = seconds
+
+
+@given(parsers.parse('the "{kind}" check takes {seconds:g} seconds'))
+def slow_check_alone(monkeypatch, kind, seconds):
+    t = builtin(kind)
+    check = t.check
+
+    def slow(need, ctx):
+        time.sleep(seconds)
+        return check(need, ctx)
+    monkeypatch.setattr(t, "check", slow)
+
+
 @given(parsers.parse('the "{kind}" check takes {seconds:g} seconds, and the walk waits for it'))
 def slow_check(monkeypatch, kind, seconds):
     t = builtin(kind)
@@ -1141,6 +1157,28 @@ def fulfilled_only(world, need_id):
 def job_completed(world, job, hours):
     namespace(world).setdefault("job", []).append({"metadata": {"name": job}, "status": {
         "succeeded": 1, "completionTime": (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")}})
+
+
+@given(parsers.parse('the admin manifests also hold a ServiceAccount "{account}" in "{ns}" and a ClusterRole "{role}"'))
+def manifests_hold_more(world, account, ns, role):
+    path = world.root / "k8s/admin/network-policy.yaml"
+    path.write_text(path.read_text() + f"""---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {{name: {account}, namespace: {ns}}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {{name: {role}}}
+rules: []
+""")
+
+
+@then(parsers.parse('kubectl was asked once in "{ns}" about the manifests\' {count:d} objects'))
+def asked_once(world, ns, count):
+    gets = [c for c in world.calls["kubectl"] if c[:3] == ["-n", ns, "get"] and "--ignore-not-found" in c]
+    assert len(gets) == 1, gets
+    assert len([a for a in gets[0] if "/" in a]) == count, gets[0]
 
 
 @given("the cluster's objects differ from the manifests")

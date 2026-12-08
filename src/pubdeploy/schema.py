@@ -38,6 +38,9 @@ COMMON: dict[str, Any] = {
                                          "x-phrase": "must be a need's id, TYPE:NAME"},
               "x-phrase": "must be a list of needs' ids, each TYPE:NAME"},
     "unit": {"type": "string", "x-phrase": "must be a unit's name"},
+    # A check expected to take longer than its type's budget says so, need by need: 1 to 60 seconds.
+    "check_seconds": {"type": "number", "minimum": 1, "maximum": 60,
+                      "x-phrase": "must be the seconds this need's check may take: 1 to 60"},
 }
 # Where a need's type says it fills a Kubernetes Secret: its name, the key, and
 # whether the value is base64 that goes into the Secret decoded.
