@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.14.3 is released as v0.14.3 from commit 6c01892e9766f9c3ee148c8a80638b1277ce0be0.",
+      "content": "pubdeploy 0.15.0 is released as v0.15.0 from commit 96e1ed6146b2fc10a530ba030c9b1104b86c9735.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.14.3",
+            "0.15.0",
             "pubdeploy --version",
-            "pubdeploy 0.14.3",
-            "v0.14.3",
-            "6c01892e9766f9c3ee148c8a80638b1277ce0be0"
+            "pubdeploy 0.15.0",
+            "v0.15.0",
+            "96e1ed6146b2fc10a530ba030c9b1104b86c9735"
           ]
         ]
       },
-      "scope": "the published release v0.14.3 of pubdeploy",
+      "scope": "the published release v0.15.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "6c01892e9766f9c3ee148c8a80638b1277ce0be0"
+          "revision": "96e1ed6146b2fc10a530ba030c9b1104b86c9735"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.14.3 was released on 2026-12-08 from commit 6c01892e9766f9c3ee148c8a80638b1277ce0be0 with these changes.",
+      "content": "pubdeploy 0.15.0 was released on 2026-12-08 from commit 96e1ed6146b2fc10a530ba030c9b1104b86c9735 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,23 @@
         ],
         "rows": [
           [
-            "added",
-            "auth.access, the access converger, declared once in an org's release-state: it reads the roles every repository with deploy on declares (auth.sign-in-client on its domain's client, auth.permissions on its client) through GitHub, and the access block, works out the sets, permissions and members the realm should hold (access.declared, access.desired) and plans the changes (access.plan), reads and changes the realm through auth's access-converge.py over the admin channel (the plan on its standard input, the admin secret set on the server from its Secret), and records each applied fulfil as a GitHub deployment in the environment access, whose payload is what it applied: access taken outside config since then is reported, never put back. Deleting sets or permissions and changing controllers are reported only; switched-off accounts are off-limits; a repository whose needs can't be read makes the check unknown"
+            "internal",
+            "Move to the latest pub* releases"
+          ],
+          [
+            "changed",
+            "auth.access reads the permissions of every repository the state file lists, not only those the engine walks; one without a pubrules.json declares nothing"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.3 of pubdeploy",
+      "scope": "the published release v0.15.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "6c01892e9766f9c3ee148c8a80638b1277ce0be0"
+          "revision": "96e1ed6146b2fc10a530ba030c9b1104b86c9735"
         }
       ]
     }

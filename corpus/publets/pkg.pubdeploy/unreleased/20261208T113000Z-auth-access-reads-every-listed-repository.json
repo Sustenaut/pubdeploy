@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "auth.access reads the permissions of every repository the state file lists, not only those the engine walks; one without a pubrules.json declares nothing"
-}
