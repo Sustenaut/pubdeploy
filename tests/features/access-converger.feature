@@ -185,6 +185,13 @@ Feature: The access converger: the org's access config applied to a realm's clie
       | 127  | -           | the realm is read over the admin channel  |
       | 1    | refused: no | access-converge.py --status gave no status |
 
+  Scenario: In the engine, which has no admin channel, the fix names the laptop walk
+    Given the walk runs in the engine, on the plane
+    And the admin channel answers --status with exit 127 and "-"
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its fix says "walk this repository from a laptop with the auth checkout beside it"
+
   Scenario: Without the script beside the repository, the check is unknown
     Given there is no access-converge.py
     When the auth.access need is checked

@@ -59,3 +59,18 @@ Feature: An off-cluster deploy block, and the permissions a service declares on 
     Given the deploy block is {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
     When the walk's channels are chosen for the block, with --server "example-host" and --kubectl "kubectl --context example"
     Then the channel is "off-cluster", and kubectl and the server answer "no "
+
+  Scenario: Given --server alone, an off-cluster block runs commands on the server and still reaches no cluster
+    Given the deploy block is {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
+    When the walk's channels are chosen for the block, with --server "example-host" and no --kubectl
+    Then the channel is "off-cluster", with a connection to "example-host", and kubectl answers "no "
+
+  Scenario Outline: SUSTENAUT_SERVER or the plane opens no server for an off-cluster block
+    Given the deploy block is {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
+    When the walk's channels are chosen for the block, with <server> and the environment <env>
+    Then the channel is "off-cluster", and kubectl and the server answer "no "
+
+    Examples:
+      | server                  | env                                     |
+      | no --server             | {"SUSTENAUT_SERVER": "example-host"}    |
+      | --server "example-host" | {"PUBRULES_PLANE": "1"}                 |

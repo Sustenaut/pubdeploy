@@ -527,7 +527,10 @@ JSON line a call over one connection, in the unit's namespace (`{unit}`):
 every write is unknown there, the namespace is judged on the admin channel
 only, and a Secret is read by its key names (`secret-keys`) or, on a server
 without that verb, by name alone. Any other `--kubectl`, or `kubectl`, is
-what its kubeconfig may do. A value moves only on a standard input: never
+what its kubeconfig may do. An off-cluster block (no namespace) reaches no cluster; given
+`--server HOST` itself, with no `--kubectl` and off the plane, it runs commands on the server
+(auth.access reads and applies a realm that way), while `SUSTENAUT_SERVER` alone opens nothing
+for it. A value moves only on a standard input: never
 in an argv, a file, a log or the journal.
 
 `deploy.units` adds units beside the top level's, each with its own
