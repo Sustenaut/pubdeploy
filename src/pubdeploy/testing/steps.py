@@ -35,7 +35,7 @@ def entry(world: World, need_id: str) -> dict:
     from pubdeploy.registry import types  # noqa: PLC0415
     known = types()
     for e in world.block["needs"]:
-        params = {k: v for k, v in e.items() if k not in ("type", "name", "after")}
+        params = {k: v for k, v in e.items() if k not in ("type", "name", "after", "unit", "check_seconds")}
         name = e.get("name") or known[e["type"]].default_name(params) or world.block["namespace"]
         if f"{e['type']}:{name}" == need_id:
             return e
@@ -737,6 +737,22 @@ def builtin(kind: str):
 @given(parsers.parse('the "{kind}" check\'s budget is {seconds:g} seconds'))
 def budget(monkeypatch, kind, seconds):
     monkeypatch.setattr(builtin(kind), "budget", seconds)
+
+
+@given(parsers.parse('the "{kind}" check takes {seconds:g} seconds'))
+def slow_check_timed(monkeypatch, kind, seconds):
+    t = builtin(kind)
+    check = t.check
+
+    def slow(need, ctx):
+        time.sleep(seconds)
+        return check(need, ctx)
+    monkeypatch.setattr(t, "check", slow)
+
+
+@given(parsers.parse('the need "{need_id}" has "{key}" {value}'))
+def need_has(world, need_id, key, value):
+    entry(world, need_id)[key] = value_of(value)
 
 
 @given(parsers.parse('the "{kind}" check takes {seconds:g} seconds, and the walk waits for it'))

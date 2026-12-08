@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "A need may say how long its check takes: check_seconds, from 1 to 60, is that check's budget in place of its type's, for a check expected to be slow, such as a k8s.manifests file of many objects read over SSH"
+}

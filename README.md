@@ -299,6 +299,18 @@ this repository or a checkout beside it, and may be given once per owner whose
 zones the units' hosts are in. A host in a zone none of them holds is `unknown`,
 not `missing`: its owner's zones were not given.
 
+Each check has its type's budget, a few seconds; one that takes longer is
+`unknown` ("the check took longer than 5 s, and was left") and is never
+fulfilled. A need whose check is expected to take longer says so with
+`check_seconds`, from 1 to 60, which is then that check's budget, longer or
+shorter than its type's: a `k8s.manifests` need for a file of many objects,
+read over SSH, say. Only the need that names it has the longer wait, so a
+check that is slow where it should not be is still `unknown`.
+
+```json
+{"type": "k8s.manifests", "path": "k8s/admin/executor-accounts.yaml", "check_seconds": 30}
+```
+
 `pubrules sync --check` checks the block too, and runs the offline walk: every
 Secret the manifests read must be one a need fills, with the keys they read,
 and every Secret a need fills must be read, so a manifest that reads a new
@@ -313,7 +325,7 @@ with a `type`, a JSON `schema` of its keys that takes no other, a `grade`, a
 `depends_on`, `check` and `fulfil`; and optionally a `fulfil_budget` (at
 most 900 seconds, default 60). It need import nothing of pubdeploy's: any
 result with `state`, `summary`, `fix` and `details` serves. The walk takes
-`type`, `name`, `after` and `unit` out of a need's params, and a `secret` on
+`type`, `name`, `after`, `unit` and `check_seconds` out of a need's params, and a `secret` on
 any need implies the `k8s.secret` it fills. One pubdeploy cannot use is left
 out with a warning. `deploy.providers` names the packages a repository's
 needs use, and the managed `./pubdeploy` runs with each:
@@ -452,7 +464,7 @@ for directly is missing, drifted or blocked, nothing is done (exit 2, naming it)
 is unknown, as a Bitwarden value is where nothing read Bitwarden, does not refuse the
 check: the named need is ready when it is there, blocked when it is missing, and not
 fulfilled when it drifted, as nothing is made while what it waits for is unknown. Only the named needs are
-said, journaled and, with `--fulfil`, fulfilled. `--budget-seconds S` caps every check and
+said, journaled and, with `--fulfil`, fulfilled. `--budget-seconds S` caps every check (one with `check_seconds` too) and
 fulfil at S seconds: what is left of a run's time. A live run's Stop for a need that shortens sends the walk
 `SIGUSR1`: what is running ends at once as unknown ("a Stop shortened it"), and the walk
 prints and journals what it has.
@@ -504,7 +516,8 @@ timeout)`, `env`, `now()`, `rendered()`, `offline`, `slug`, `zones`,
 Result: a result is any object with `state`, `summary`, `fix` and `details`,
 and optionally `fixable` and `step`.
 
-Need: a need has `id`, `type`, `name`, `params`, `implied_by` and `after`.
+Need: a need has `id`, `type`, `name`, `params`, `implied_by`, `after` and
+`check_seconds`.
 
 Type: a type has `type`, `schema`, `grade`, `budget`, `offline`,
 `default_name`, `depends_on`, `check` and `fulfil`, and optionally

@@ -20,6 +20,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .contract import LONGEST_WRITTEN
 from .model import NeedType
 
 BLOCK = "deploy"
@@ -38,6 +39,8 @@ COMMON: dict[str, Any] = {
                                          "x-phrase": "must be a need's id, TYPE:NAME"},
               "x-phrase": "must be a list of needs' ids, each TYPE:NAME"},
     "unit": {"type": "string", "x-phrase": "must be a unit's name"},
+    "check_seconds": {"type": "number", "minimum": 1, "maximum": LONGEST_WRITTEN,
+                      "x-phrase": f"must be seconds, from 1 to {LONGEST_WRITTEN}"},
 }
 # Where a need's type says it fills a Kubernetes Secret: its name, the key, and
 # whether the value is base64 that goes into the Secret decoded.

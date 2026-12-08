@@ -35,7 +35,7 @@ GROUPS = (NEEDS, WALK)
 CONTEXT = frozenset({"root", "config", "block", "namespace", "unit", "channel", "kubectl", "server", "gh", "send",
                      "bitwarden_writer", "http_get", "env", "now", "rendered", "offline", "slug", "zones", "resolve",
                      "values", "types", "needs", "results", "sleep", "dispatched"})
-NEED = frozenset({"id", "type", "name", "params", "implied_by", "after"})
+NEED = frozenset({"id", "type", "name", "params", "implied_by", "after", "check_seconds"})
 RESULT = frozenset({"state", "summary", "fix", "details"})
 RESULT_OPTIONAL = frozenset({"fixable", "step"})
 TYPE = frozenset({"type", "schema", "grade", "budget", "offline", "default_name", "depends_on", "check", "fulfil"})
@@ -47,6 +47,7 @@ HOOK = ("ctx", "plan", "terminal")
 NAME = re.compile(r"[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+")
 LONGEST = 10.0  # seconds a check may take, at most
 LONGEST_FULFIL = 900.0  # seconds a fulfil may take, at most
+LONGEST_WRITTEN = 60  # seconds a check may take where its need says so (check_seconds), at most
 
 
 def problems(kind: Any) -> list[str]:

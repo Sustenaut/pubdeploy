@@ -117,6 +117,22 @@ Feature: pubrules deploy check walks every need, and changes nothing
     Then "k8s.namespace:example" is unknown
     And it prints "the check took longer than 0.2 s, and was left"
 
+  Scenario: A need whose check is expected to be slow says so, and has that long
+    Given the "bitwarden.secret" check's budget is 0.2 seconds
+    And the "bitwarden.secret" check takes 0.5 seconds
+    And the need "bitwarden.secret:example-files-token" has "check_seconds" 1
+    When I run pubdeploy "check"
+    Then "bitwarden.secret:example-files-token" is ready
+    And it does not print "over its budget"
+
+  Scenario: A need's check_seconds is its check's budget, and no more
+    Given the "bitwarden.secret" check's budget is 5 seconds
+    And the "bitwarden.secret" check takes 1.5 seconds
+    And the need "bitwarden.secret:example-files-token" has "check_seconds" 1
+    When I run pubdeploy "check"
+    Then "bitwarden.secret:example-files-token" is unknown
+    And it prints "the check took longer than 1 s, and was left"
+
   Scenario: A check that finishes over its budget keeps its state, and says so
     Given the "bitwarden.secret" check's budget is 0.2 seconds
     And the "bitwarden.secret" check takes 0.3 seconds, and the walk waits for it

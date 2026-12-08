@@ -44,6 +44,7 @@ class Need:
     params: dict[str, Any]  # the need as written, validated; never mutated
     implied_by: str | None = None  # "namespace", "host", "secrets", "manifests", "secret of <id>"
     after: tuple[str, ...] = ()  # explicit ids
+    check_seconds: float | None = None  # its check's budget, where the need says so
 
     @property
     def id(self) -> str:

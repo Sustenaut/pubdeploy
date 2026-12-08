@@ -52,7 +52,7 @@ def stamp(ctx: Context) -> str:
 def timed(kind: NeedType, need: Need, ctx: Context, step: str = "check") -> Result:
     """One check, or one fulfil, within its budget."""
     box: list[Result | BaseException] = []
-    budget = kind.budget if step == "check" else fulfil_budget(kind)
+    budget = check_budget(kind, need) if step == "check" else fulfil_budget(kind)
     if ctx.budget_cap is not None:
         budget = max(0.0, min(budget, ctx.budget_cap))
     method = kind.check if step == "check" else kind.fulfil
@@ -104,6 +104,12 @@ def foreign(given: object) -> Result | None:
     return Result(state, summary, fix if isinstance(fix, str) else "",
                   [str(d) for d in details] if isinstance(details, list | tuple) else [],
                   fixable=getattr(given, "fixable", True) is not False, step=str(getattr(given, "step", "") or ""))
+
+
+def check_budget(kind: NeedType, need: Need) -> float:
+    """The need's own check_seconds, where it says how long its check takes; else its type's budget."""
+    written = getattr(need, "check_seconds", None)
+    return float(written) if written is not None else float(kind.budget)
 
 
 def fulfil_budget(kind: NeedType) -> float:
