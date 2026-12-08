@@ -77,8 +77,12 @@ def timed(kind: NeedType, need: Need, ctx: Context, step: str = "check") -> Resu
         result = Result("unknown", f"the {step} was ended after {seconds:.1f} s: a Stop shortened it",
                         fix="walk the need again when it may take its time")
     elif not box:
-        result = Result("unknown", f"the {step} took longer than {budget:g} s, and was left",
-                        fix=f"run it again; if it is always slow, see what {need.type} waits on")
+        own = step == "check" and getattr(need, "check_seconds", None) is not None
+        whose = "its check_seconds" if own else f"the {need.type} {step} budget"
+        result = Result("unknown", f"the {step} took longer than {budget:g} s ({whose}), and was left",
+                        fix=f"run it again; if it is always slow, see what {need.type} waits on"
+                        + ("" if step != "check" else ", or raise its check_seconds" if own
+                           else ", or, where a slow check is expected, give the need check_seconds (at most 60)"))
     elif isinstance(box[0], BaseException):
         result = Result("unknown", f"the {step} failed ({type(box[0]).__name__})",
                         fix=f"this is a fault in {need.type}'s {step}: report it")

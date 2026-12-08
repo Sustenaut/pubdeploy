@@ -164,6 +164,11 @@
             "type": "number",
             "minimum": 0
           },
+          "check_seconds": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The check's budget, in seconds, that the need set itself (check_seconds in the deploy block); absent where the check had its type's budget."
+          },
           "checked_at": {
             "type": "string"
           }

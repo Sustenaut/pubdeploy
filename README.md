@@ -300,12 +300,15 @@ zones the units' hosts are in. A host in a zone none of them holds is `unknown`,
 not `missing`: its owner's zones were not given.
 
 Each check has its type's budget, a few seconds; one that takes longer is
-`unknown` ("the check took longer than 5 s, and was left") and is never
-fulfilled. A need whose check is expected to take longer says so with
+`unknown` ("the check took longer than 5 s (the k8s.manifests check
+budget), and was left") and is never fulfilled. A need whose check is expected to take longer says so with
 `check_seconds`, from 1 to 60, which is then that check's budget, longer or
 shorter than its type's: a `k8s.manifests` need for a file of many objects,
 read over SSH, say. Only the need that names it has the longer wait, so a
-check that is slow where it should not be is still `unknown`.
+check that is slow where it should not be is still `unknown`. The journal
+gives such a need its `check_seconds`, so a page that shows the walk (the
+convergence engine's) can say why that check may take longer, and an
+overrun says whose budget it ran over: the type's, or the need's own.
 
 ```json
 {"type": "k8s.manifests", "path": "k8s/admin/executor-accounts.yaml", "check_seconds": 30}

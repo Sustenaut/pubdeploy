@@ -18,6 +18,12 @@ Feature: The walk's journal, deploy-journal/2, and writing it to storage
     And the journal grades "github.variable:EXAMPLE_SETTING" "propose" and "k8s.secret:example-files" "auto"
     And the journal fulfilled nothing
 
+  Scenario: The journal shows the check_seconds a need set, so a page can say why its check may take longer
+    Given the need "bitwarden.secret:example-files-token" has "check_seconds" 30
+    When I run pubdeploy "walk" "--json"
+    Then the journal is a deploy-journal/2 document
+    And the journal gives "bitwarden.secret:example-files-token" the check_seconds 30, and no other need any
+
   Scenario: A fulfilling walk's journal says which needs were fulfilled
     Given the Secret "example-files" is not in the cluster
     When I run pubdeploy "walk" "--fulfil" "--yes" "--json"

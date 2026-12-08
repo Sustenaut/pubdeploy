@@ -270,7 +270,7 @@ Feature: The tools `pubrules deploy check` reaches outside a test's fakes
     Given a need type "example.slow" whose fulfil takes 0.5 seconds, over its fulfil budget of 0.05 seconds
     When its need "one" is fulfilled within its budget
     Then the result's "state" is "unknown"
-    And the result's "summary" is "the fulfil took longer than 0.05 s, and was left"
+    And the result's "summary" is "the fulfil took longer than 0.05 s (the example.slow fulfil budget), and was left"
 
   Scenario: A fulfil budget over 900 seconds is refused
     When the registry checks the type "k8s.cronjob" with a fulfil budget of 901 seconds

@@ -115,7 +115,8 @@ Feature: pubrules deploy check walks every need, and changes nothing
     And kubectl takes 1 second to show a namespace
     When I run pubdeploy "check"
     Then "k8s.namespace:example" is unknown
-    And it prints "the check took longer than 0.2 s, and was left"
+    And it prints "the check took longer than 0.2 s (the k8s.namespace check budget), and was left"
+    And it prints "where a slow check is expected, give the need check_seconds (at most 60)"
 
   Scenario: A need whose check is expected to be slow says so, and has that long
     Given the "bitwarden.secret" check's budget is 0.2 seconds
@@ -131,7 +132,8 @@ Feature: pubrules deploy check walks every need, and changes nothing
     And the need "bitwarden.secret:example-files-token" has "check_seconds" 1
     When I run pubdeploy "check"
     Then "bitwarden.secret:example-files-token" is unknown
-    And it prints "the check took longer than 1 s, and was left"
+    And it prints "the check took longer than 1 s (its check_seconds), and was left"
+    And it prints "or raise its check_seconds"
 
   Scenario: A check that finishes over its budget keeps its state, and says so
     Given the "bitwarden.secret" check's budget is 0.2 seconds
