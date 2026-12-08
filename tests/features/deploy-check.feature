@@ -28,8 +28,15 @@ Feature: pubrules deploy check walks every need, and changes nothing
   Scenario: A manifest file's objects are asked about once per namespace, and the absent ones are missing
     Given the admin manifests also hold a ServiceAccount "runner" in "example" and a ClusterRole "runner-read"
     When I run pubdeploy "check"
-    Then "k8s.manifests:k8s/admin/network-policy.yaml" is missing, "ServiceAccount/runner, ClusterRole/runner-read from k8s/admin/network-policy.yaml are not in example"
+    Then "k8s.manifests:k8s/admin/network-policy.yaml" is missing, "from k8s/admin/network-policy.yaml: ServiceAccount/runner, ClusterRole/runner-read are not in example"
     And kubectl was asked once in "example" about the manifests' 3 objects
+
+  Scenario: An absent object is named with the namespace its file gives it, not the block's
+    Given the admin manifests also hold a ServiceAccount "runner" in "auth" and a ClusterRole "runner-read"
+    When I run pubdeploy "check"
+    Then "k8s.manifests:k8s/admin/network-policy.yaml" is missing, "from k8s/admin/network-policy.yaml: ClusterRole/runner-read is not in example; ServiceAccount/runner is not in auth"
+    And kubectl was asked once in "auth" about the manifests' 1 objects
+    And kubectl was asked once in "example" about the manifests' 2 objects
 
   Scenario: Objects applied client-side are compared, their fields' owner taken over in the dry run alone
     Given the cluster's objects were applied client-side

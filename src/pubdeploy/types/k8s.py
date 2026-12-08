@@ -219,7 +219,7 @@ class Manifests(Base):
             return Result("ready", f"{path} holds {len(objects)} object{'s' * (len(objects) != 1)}")
         # One get per namespace, not per object: over the admin channel each call is a round trip,
         # and a file of a few dozen objects across namespaces must fit the check's budget.
-        missing = []
+        missing: dict[str, list[str]] = {}
         by_ns: dict[str, list[tuple[str, str]]] = {}
         for kind, name, ns in objects:
             by_ns.setdefault(ns, []).append((kind, name))
@@ -231,10 +231,15 @@ class Manifests(Base):
             # `-o name` says kind.group/name: the kind before its group is the file's, lower-cased.
             found = {(line.split("/", 1)[0].split(".", 1)[0], line.split("/", 1)[1])
                      for line in ran.stdout.split() if "/" in line}
-            missing += [f"{kind}/{name}" for kind, name in wanted if (kind.lower(), name) not in found]
+            gone = [f"{kind}/{name}" for kind, name in wanted if (kind.lower(), name) not in found]
+            if gone:
+                missing[ns] = gone
         if missing:
-            return Result("missing", f"{', '.join(missing)} from {path} {'is' if len(missing) == 1 else 'are'} "
-                                     f"not in {ctx.namespace}", fix=f"kubectl apply -f {path}, as an admin")
+            # Each object is named with the namespace it was looked for in, which is the file's own
+            # where it gives one, not always the block's.
+            said = "; ".join(f"{', '.join(gone)} {'is' if len(gone) == 1 else 'are'} not in {ns}"
+                             for ns, gone in missing.items())
+            return Result("missing", f"from {path}: {said}", fix=f"kubectl apply -f {path}, as an admin")
         # There, but as the file says? A server-side dry run, authorised as the apply would be.
         groups: dict[str, list[Any]] = {}
         for doc in docs:
