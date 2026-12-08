@@ -389,9 +389,10 @@ class Access(Base):
 
     def configs(self, owner: str, names: list[str], ctx: Context) -> tuple[dict[str, Any], Result | None]:
         """Each repository's pubrules.json at its default branch, through GitHub; the one this
-        walk runs in from its own checkout."""
+        walk runs in from its own checkout. A repository GitHub shows without a pubrules.json
+        declares nothing; one GitHub doesn't show at all makes what it declares unknown."""
         import base64  # noqa: PLC0415
-        from . import GITHUB_FAILED, at_once  # noqa: PLC0415
+        from . import GITHUB_FAILED, at_once, status  # noqa: PLC0415
         out: dict[str, Any] = {}
         own = [n for n in names if f"{owner}/{n}".lower() == ctx.slug.lower() and (Path(ctx.root) / "pubrules.json").is_file()]
         for name in own:
@@ -399,7 +400,14 @@ class Access(Base):
         rest = [n for n in names if n not in own]
         answers = at_once(ctx.gh, [("GET", f"repos/{owner}/{n}/contents/pubrules.json", None) for n in rest],
                           keep_errors=True)
+        bare = [n for n, found in zip(rest, answers, strict=True)
+                if isinstance(found, GITHUB_FAILED) and status(found) == 404]
+        there = dict(zip(bare, at_once(ctx.gh, [("GET", f"repos/{owner}/{n}", None) for n in bare],
+                                       keep_errors=True), strict=True))
         for name, found in zip(rest, answers, strict=True):
+            if name in there and not isinstance(there[name], GITHUB_FAILED):
+                out[name] = {}  # no pubrules.json: no needs, so it declares nothing
+                continue
             if isinstance(found, GITHUB_FAILED):
                 return out, Result("unknown", f"the needs of {owner}/{name} could not be read, so what it declares "
                                               "is unknown", fix=f"see that GitHub answers for {owner}/{name} "
@@ -426,8 +434,9 @@ class Access(Base):
         found = access.problems(block)
         if found:
             return None, Result("blocked", "the access block is not sound", fixable=False, details=found), []
-        names = sorted(n for n, roles in (state.get("repos") or {}).items()
-                       if isinstance(roles, dict) and roles.get("deploy"))
+        # Every repository the state lists, walked by the engine or not: a site off the cluster
+        # (a Pages site, a Cloud Run app) declares its permissions as much as a service does.
+        names = sorted(n for n, roles in (state.get("repos") or {}).items() if isinstance(roles, dict))
         configs, failed_read = self.configs(state.get("owner", ""), names, ctx)
         if failed_read is not None:
             return None, failed_read, []

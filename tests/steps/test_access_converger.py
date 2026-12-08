@@ -205,6 +205,21 @@ def refuses(org, repo):
     org["refused"].add(repo)
 
 
+@given(parsers.parse('the state file has deploy off for "{repo}"'))
+def undeployed(org, repo):
+    org.setdefault("undeployed", set()).add(repo)
+
+
+@given(parsers.parse('the state file lists "{repo}", which has no pubrules.json'))
+def bare(org, repo):
+    org.setdefault("listed", {})[repo] = True
+
+
+@given(parsers.parse('the state file lists "{repo}", which GitHub does not show'))
+def gone(org, repo):
+    org.setdefault("listed", {})[repo] = False
+
+
 def context(org, root: Path) -> Context:
     def gh(method: str, path: str, body=None):
         org["gh"].append((method, path, body))
@@ -213,6 +228,12 @@ def context(org, root: Path) -> Context:
                 if repo in org["refused"]:
                     raise gh_refused(method, path, "HTTP 403: refused")
                 return {"content": base64.b64encode(json.dumps(config).encode()).decode()}
+        for repo, exists in org.get("listed", {}).items():
+            if path == f"repos/{OWNER}/{repo}/contents/pubrules.json" or (path == f"repos/{OWNER}/{repo}"
+                                                                          and not exists):
+                raise gh_refused(method, path, "HTTP 404: Not Found (HTTP 404)")
+            if path == f"repos/{OWNER}/{repo}":
+                return {"name": repo}
         if path.startswith(f"repos/{OWNER}/release-state/deployments"):
             if "deployments" in org["refused"] or (method == "POST" and "record" in org["refused"]):
                 raise gh_refused(method, path, "HTTP 403: refused")
@@ -239,8 +260,9 @@ def context(org, root: Path) -> Context:
                 live(org)["sets"][op["set"]]["members"].append(op["email"])
         return Ran(0, "done\n")
 
-    state = {"owner": OWNER, "repos": {r: {"project": "p", "board": True, "protect": True, "govern": False,
-                                           "deploy": True} for r in org["repos"]}, "access": block(org)}
+    repos = {r: {"project": "p", "board": True, "protect": True, "govern": False,
+                 "deploy": r not in org.get("undeployed", set())} for r in [*org["repos"], *org.get("listed", {})]}
+    state = {"owner": OWNER, "repos": repos, "access": block(org)}
     (root / "state.json").write_text(org["state"] if org["state"] is not None else json.dumps(state))
     if org["script"]:
         (root / "converge.py").write_text("# the script\n")

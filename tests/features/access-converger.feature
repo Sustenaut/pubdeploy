@@ -121,6 +121,24 @@ Feature: The access converger: the org's access config applied to a realm's clie
     Then its state is "unknown"
     And its summary says "the needs of example-org/storage could not be read"
 
+  Scenario: A repository the engine doesn't walk still declares its permissions
+    Given the state file has deploy off for "storage"
+    And the realm holds what the config wants
+    When the auth.access need is checked
+    Then its state is "ready"
+
+  Scenario: A listed repository without a pubrules.json declares nothing
+    Given the state file lists "docs", which has no pubrules.json
+    And the realm holds what the config wants
+    When the auth.access need is checked
+    Then its state is "ready"
+
+  Scenario: A listed repository GitHub does not show makes the check unknown
+    Given the state file lists "gone", which GitHub does not show
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "the needs of example-org/gone could not be read"
+
   Scenario: The fulfil applies the plan on the script's standard input, and records what it applied
     Given the realm holds what the config wants
     And the realm's set "data" has no members
