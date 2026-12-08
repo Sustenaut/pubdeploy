@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "auth.access reaches the realm on the plane: with cluster_admin and script it reads access-converge.py through GitHub at the default branch's newest commit and runs it in the walk's own process, a check as the realm's view-only client (AUTH_ACCESS_READER_SECRET), a fulfil as the admin client whose secret it reads from admin_secret's Secret with its own kubectl. An off-cluster block's executor.namespace says its fulfils run as the engine's Job in that namespace"
+}

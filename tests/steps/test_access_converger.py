@@ -32,7 +32,7 @@ PARAMS = {"realm": "team", "client": CLIENT, "admin": "http://127.0.0.1:30180",
 def org():
     return {"repos": {}, "sets": {}, "people": {}, "live": None, "before": None, "refused": set(),
             "server": [], "gh": [], "want": None, "problems": [], "notes": [], "plan": None, "result": None,
-            "deployments": [], "status": None, "script": True, "state": None, "apply_fails": False, "env": {}}
+            "deployments": [], "status": None, "script": True, "state": None, "apply_fails": False, "env": {}, "plane": False, "extra": {}}
 
 
 def need_of(repo: str, client: str, roles: list) -> dict:
@@ -234,7 +234,17 @@ def context(org, root: Path) -> Context:
                 raise gh_refused(method, path, "HTTP 404: Not Found (HTTP 404)")
             if path == f"repos/{OWNER}/{repo}":
                 return {"name": repo}
+        if org["plane"] and path.startswith(f"repos/{OWNER}/auth"):
+            if "auth" in org["refused"]:
+                raise gh_refused(method, path, "HTTP 403: refused")
+            if path == f"repos/{OWNER}/auth":
+                return {"default_branch": "main"}
+            if path == f"repos/{OWNER}/auth/commits/main":
+                return {"sha": "a" * 40}
+            if path == f"repos/{OWNER}/auth/contents/access-converge.py?ref={'a' * 40}":
+                return {"content": base64.b64encode(b"# the script from GitHub\n").decode()}
         if path.startswith(f"repos/{OWNER}/release-state/deployments"):
+
             if "deployments" in org["refused"] or (method == "POST" and "record" in org["refused"]):
                 raise gh_refused(method, path, "HTTP 403: refused")
             if method == "GET" and "?" in path and "/statuses" not in path:
@@ -266,6 +276,11 @@ def context(org, root: Path) -> Context:
     (root / "state.json").write_text(org["state"] if org["state"] is not None else json.dumps(state))
     if org["script"]:
         (root / "converge.py").write_text("# the script\n")
+    if org["plane"]:  # the engine's pod or its Job: no admin channel, commands in the walk's process
+        return Context.for_tests(root=root, gh=gh, here=server, slug=f"{OWNER}/release-state",
+                                 block={"needs": []}, env=org["env"])
+    if org["env"].get("PUBRULES_PLANE"):
+        return Context.for_tests(root=root, gh=gh, slug=f"{OWNER}/release-state", block={"needs": []}, env=org["env"])
     return Context.for_tests(root=root, gh=gh, server=server, slug=f"{OWNER}/release-state",
                              block={"needs": []}, env=org["env"])
 
@@ -273,13 +288,13 @@ def context(org, root: Path) -> Context:
 @when("the auth.access need is checked")
 def need_checked(org, world):
     live(org)
-    org["result"] = Access().check(Need("auth.access", "team", dict(PARAMS)), context(org, world.root))
+    org["result"] = Access().check(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root))
 
 
 @when("the auth.access need is fulfilled")
 def need_fulfilled(org, world):
     live(org)
-    org["result"] = Access().fulfil(Need("auth.access", "team", dict(PARAMS)), context(org, world.root))
+    org["result"] = Access().fulfil(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root))
 
 
 @then(parsers.parse('its state is "{state}"'))
@@ -410,3 +425,41 @@ def on_plane(org):
 @then(parsers.parse('its fix says "{text}"'))
 def fix_says(org, text):
     assert text in (org["result"].fix or ""), org["result"]
+
+
+@given(parsers.parse("the need reaches the realm on the plane at {url}, the script from {script}"))
+def on_plane(org, url, script):
+    org["plane"] = True
+    org["env"] = {"PUBRULES_PLANE": "1"}
+    org["extra"] = {"cluster_admin": url, "script": script.replace("OWNER", OWNER)}
+
+
+@given("the walk was given the reader's secret")
+def reader_secret(org):
+    org["env"]["AUTH_ACCESS_READER_SECRET"] = "r"
+
+
+@given("GitHub refuses to show the auth repository")
+def auth_refused(org):
+    org["refused"].add("auth")
+
+
+@then(parsers.parse('every command ran in the walk\'s process as "{who}", with the script from GitHub'))
+def ran_here(org, who):
+    assert org["server"], "nothing ran"
+    for args, stdin in org["server"]:
+        assert args[:2] == ["sh", "-c"], args
+        shell = args[2]
+        if who == "the reader":
+            assert "KEYCLOAK_ADMIN_URL" in shell and "kubectl" not in shell and args[-1] == "--reader", args
+        else:
+            assert "kubectl -n" in shell and "--reader" not in args, args
+            assert args[4:7] == ["auth", "auth-secrets", "config-client-secret"], args
+        assert stdin.endswith(b"# the script from GitHub\n"), stdin[-60:]
+
+
+@then("no secret is on any command line")
+def no_secret_argv(org):
+    for args, _ in org["server"]:
+        joined = " ".join(args[3:])
+        assert "AUTH_ACCESS_READER_SECRET=" not in joined and "CLIENT_SECRET=" not in joined, args

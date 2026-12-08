@@ -54,6 +54,11 @@ def run(argv: list[str], input: bytes | None = None, timeout: float = TIMEOUT) -
     return Ran(done.returncode, done.stdout.decode(errors="replace"), done.stderr.decode(errors="replace"))
 
 
+def here(args: list[str], input: bytes | None = None) -> Ran:  # noqa: A002
+    """A command in this walk's own process environment: on the plane, inside the cluster."""
+    return run(list(args), input, timeout=120)
+
+
 def plain(command: str) -> Kubectl:
     """kubectl as `command` gives it, on this machine."""
     base = shlex.split(command)

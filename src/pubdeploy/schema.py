@@ -200,7 +200,7 @@ def need_problems(entry: Any, i: int, types: dict[str, NeedType], root: Path,
 
 
 # What an off-cluster block (one without a namespace) takes.
-OFF_CLUSTER = ("version", "providers", "needs")
+OFF_CLUSTER = ("version", "providers", "executor", "needs")
 
 
 def off_cluster_problems(block: dict[str, Any], root: Path, types: dict[str, NeedType]) -> list[str]:
@@ -238,6 +238,9 @@ def problems(config: dict[str, Any], root: Path, types: dict[str, NeedType] | No
     config = upgraded(config)
     block = config.get(BLOCK)
     out = [phrase(BLOCK, *found) for found in validate(block, block_schema())]
+    if isinstance(block, dict) and "namespace" in block and "executor" in block:
+        out.append("deploy: executor is a setting of an off-cluster block only: a cluster service's fulfils "
+                   "run in its own namespace")
     if out or not isinstance(block, dict):
         return out
     if "namespace" not in block:

@@ -33,7 +33,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ..model import Context, Need, Result
+from ..model import Context, Need, Result, no_server
 from . import Base, failed, restart, schema, secret_of
 from .net import HOST, HTTPS
 
@@ -276,6 +276,15 @@ class SignInClient(Base):
 # script runs under: its value never leaves the server, nor is on a command line.
 ADMIN_SHELL = ('export AUTH_CONFIG_CLIENT_SECRET="$(k3s kubectl -n "$1" get secret "$2" -o "jsonpath={.data.$3}" '
                '| base64 -d)" KEYCLOAK_ADMIN_URL="$4"; shift 4; exec python3 -I - "$@"')
+# On the plane (the engine's pod, or its Job), the script runs in the walk's own process and
+# reaches Keycloak at the need's cluster_admin. A check reads as the realm's view-only client,
+# its secret in READER_SECRET, given to the walk by whoever runs it; a fulfil, in a Job in the
+# Secret's namespace, sets the admin client's secret from that Secret, as ADMIN_SHELL does on
+# the server. Neither puts a value on a command line.
+READER_SECRET = "AUTH_ACCESS_READER_SECRET"
+READER_SHELL = 'export KEYCLOAK_ADMIN_URL="$1"; shift; exec python3 -I - "$@"'
+PLANE_SHELL = ('export AUTH_CONFIG_CLIENT_SECRET="$(kubectl -n "$1" get secret "$2" -o "jsonpath={.data.$3}" '
+               '| base64 -d)" KEYCLOAK_ADMIN_URL="$4"; shift 4; exec python3 -I - "$@"')
 ENVIRONMENT = "access"  # the GitHub deployment environment each applied fulfil is recorded in
 SECRET_REF = {"type": "object", "required": ["namespace", "name", "key"], "additionalProperties": False,
               "x-phrase": "must be an object with the namespace, name and key of the Secret on the server",
@@ -335,11 +344,75 @@ class Access(Base):
                      "admin": {"type": "string", "pattern": r"^https?://", "x-phrase": "must be the admin API's address",
                                "description": "Keycloak's admin API, as the server reaches it."},
                      "admin_secret": {**SECRET_REF, "description": "The Secret on the server holding the admin "
-                                                                     "client's secret."}},
+                                                                     "client's secret."},
+                     "cluster_admin": {"type": "string", "pattern": r"^https?://",
+                                       "x-phrase": "must be the admin API's address inside the cluster",
+                                       "description": "Keycloak's admin API as a walk on the plane reaches it (a "
+                                                      "Service's address): with script, the engine reads and "
+                                                      "applies the realm without the admin channel."},
+                     "script": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+$",
+                                "x-phrase": "must be OWNER/REPO/PATH, such as example/auth/access-converge.py",
+                                "description": "Where a walk on the plane reads access-converge.py: the file at "
+                                               "the newest commit of the repository's default branch."}},
                     ("realm", "client", "admin", "admin_secret"))
 
     def default_name(self, params: dict[str, Any]) -> str | None:
         return params.get("realm") if isinstance(params.get("realm"), str) else None
+
+    def requires(self, need: Need) -> tuple[str, ...]:
+        """The admin channel, unless the need says how the plane reaches the realm."""
+        return () if self.on_plane_params(need) else self.needs_of_context
+
+    @staticmethod
+    def on_plane_params(need: Need) -> bool:
+        return bool(need.params.get("cluster_admin") and need.params.get("script"))
+
+    def reach(self, need: Need, ctx: Context, writing: bool) -> tuple[Any, Result | None]:
+        """How this walk runs access-converge.py: a function of (args, standard input), or the
+        result that stops it. Over the admin channel when the walk has it; on the plane with
+        the need's cluster_admin, as the view-only reader in a check and, in a fulfil, as the
+        admin client whose secret the Secret in admin_secret holds."""
+        p = need.params
+        if ctx.server is not no_server:
+            return (lambda args, data: ctx.server(self.argv(need, *args), data)), None
+        if ctx.here is not no_server and self.on_plane_params(need):
+            if writing:
+                ref = p["admin_secret"]
+                return (lambda args, data: ctx.here(["sh", "-c", PLANE_SHELL, "sh", ref["namespace"], ref["name"],
+                                                     ref["key"], p["cluster_admin"], *args], data)), None
+            if ctx.env.get(READER_SECRET):
+                return (lambda args, data: ctx.here(["sh", "-c", READER_SHELL, "sh", p["cluster_admin"], *args,
+                                                     "--reader"], data)), None
+            return None, Result("unknown", "the realm is read on the plane as its view-only client, and this "
+                                           f"walk was given no {READER_SECRET}",
+                                fix=f"give the walk {READER_SECRET}, the view-only client's secret")
+        fix = ("give the need cluster_admin and script, for the engine to reach the realm in the cluster; or "
+               "walk this repository from a laptop with the auth checkout beside it, ./with-secrets ./pubdeploy "
+               "walk --server HOST" if ctx.env.get("PUBRULES_PLANE") else "run the walk with --server HOST, the admin channel")
+        return None, Result("unknown", "the realm is read over the admin channel only", fix=fix)
+
+    def source(self, need: Need, ctx: Context) -> tuple[bytes | None, str, Result | None]:
+        """access-converge.py and where it came from: the checkout beside this one over the admin
+        channel, else, on the plane, the need's script at its default branch's newest commit."""
+        import base64  # noqa: PLC0415
+        from . import GITHUB_FAILED  # noqa: PLC0415
+        p = need.params
+        if ctx.server is not no_server or not self.on_plane_params(need):
+            path = self.script(need, ctx)
+            if not path.is_file():
+                return None, "", Result("unknown", f"no access-converge.py at {p.get('converge', '../auth/access-converge.py')}",
+                                        fix="clone the auth repository beside this one, or give the need's converge")
+            return path.read_bytes(), str(path), None
+        owner, repo, path = p["script"].split("/", 2)
+        try:
+            branch = (ctx.gh("GET", f"repos/{owner}/{repo}", None) or {})["default_branch"]
+            commit = (ctx.gh("GET", f"repos/{owner}/{repo}/commits/{branch}", None) or {})["sha"]
+            found = ctx.gh("GET", f"repos/{owner}/{repo}/contents/{path}?ref={commit}", None) or {}
+            body = base64.b64decode(found["content"])
+        except (*GITHUB_FAILED, KeyError, TypeError, ValueError) as e:
+            return None, "", Result("unknown", f"{p['script']} could not be read through GitHub",
+                                    fix=f"see that GitHub answers for {owner}/{repo} ({type(e).__name__})")
+        return body, f"{owner}/{repo}@{commit[:12]}:{path}", None
 
     def script(self, need: Need, ctx: Context) -> Path:
         return Path(ctx.root) / need.params.get("converge", "../auth/access-converge.py")
@@ -419,8 +492,12 @@ class Access(Base):
                                    fix=f"fix pubrules.json in {owner}/{name}")
         return out, None
 
-    def reckon(self, need: Need, ctx: Context) -> tuple[dict[str, Any] | None, Result | None, list[str]]:
-        """The plan, or the result that stops it, and notes."""
+    def reckon(self, need: Need, ctx: Context, writing: bool = False,
+               reached: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, Result | None, list[str]]:
+        """The plan, or the result that stops it, and notes. `writing`: for a fulfil, which reads
+        and applies as the admin client; a check reads as whatever reads. `reached`, if given,
+        gets how the realm was reached (run) and the script's bytes (script), for the fulfil to
+        apply with the same."""
         from .. import access  # noqa: PLC0415
         p = need.params
         path = Path(ctx.root) / p.get("state", access.FILE)
@@ -445,17 +522,17 @@ class Access(Base):
         if clashes or problems_found:
             return None, Result("blocked", "the access config cannot be applied as it stands", fixable=False,
                                 details=clashes + problems_found), notes
-        script = self.script(need, ctx)
-        if not script.is_file():
-            return None, Result("unknown", f"no access-converge.py at {p.get('converge', '../auth/access-converge.py')}",
-                                fix="clone the auth repository beside this one, or give the need's converge"), notes
-        ran = ctx.server(self.argv(need, "--status", "--realm", p["realm"], "--client", p["client"]),
-                         script.read_bytes())
-        if ran.returncode == 127:
-            fix = ("the engine's walk has no admin channel yet: walk this repository from a laptop with the auth "
-                   "checkout beside it, ./with-secrets ./pubdeploy walk --server HOST"
-                   if ctx.env.get("PUBRULES_PLANE") else "run the walk with --server HOST, the admin channel")
-            return None, Result("unknown", "the realm is read over the admin channel only", fix=fix), notes
+        run, stopped = self.reach(need, ctx, writing)
+        if stopped is not None:
+            return None, stopped, notes
+        body, where, stopped = self.source(need, ctx)
+        if stopped is not None:
+            return None, stopped, notes
+        notes = [*notes, f"access-converge.py from {where}"]
+        ran = run(["--status", "--realm", p["realm"], "--client", p["client"]], body)
+        if ran.returncode == 127:  # the channel ran nothing
+            return None, Result("unknown", "the realm is read over the admin channel only, or on the plane with "
+                                           "cluster_admin and script", fix=ran.stderr.strip()[-300:] or "see the walk's channels"), notes
         try:
             live = json.loads(ran.stdout)
         except ValueError:
@@ -468,10 +545,12 @@ class Access(Base):
             return None, Result("unknown", unread, fix=f"see that GitHub answers for {ctx.slug}"), notes
         found = access.plan(want, live, before)
         found["want"] = want
+        if reached is not None:  # beside the plan, never in it: the plan stays JSON
+            reached.update(run=run, script=body)
         return found, None, notes
 
-    def check(self, need: Need, ctx: Context) -> Result:
-        found, stopped, notes = self.reckon(need, ctx)
+    def check(self, need: Need, ctx: Context, writing: bool = False) -> Result:
+        found, stopped, notes = self.reckon(need, ctx, writing)
         if stopped is not None:
             return stopped
         ops, reports = found["operations"], found["reports"]
@@ -490,7 +569,8 @@ class Access(Base):
         return f"apply the access config to the realm {need.params['realm']}: the plan's lines"
 
     def fulfil(self, need: Need, ctx: Context) -> Result:
-        found, stopped, _ = self.reckon(need, ctx)
+        reached: dict[str, Any] = {}
+        found, stopped, _ = self.reckon(need, ctx, writing=True, reached=reached)
         if stopped is not None:
             return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
         ops = found["operations"]
@@ -498,13 +578,13 @@ class Access(Base):
             p = need.params
             body = {"realm": p["realm"], "client": p["client"],
                     "operations": [{k: v for k, v in o.items() if k != "line"} for o in ops]}
-            ran = ctx.server(self.argv(need), plan_head(body) + self.script(need, ctx).read_bytes())
+            ran = reached["run"]([], plan_head(body) + reached["script"])
             if ran.returncode != 0:
                 done = [line for line in ran.stdout.splitlines() if line.strip()]
                 result = failed(f"the realm took {len(done)} of {len(ops)} changes", ran)
                 result.details = done
                 return result
-        after = self.check(need, ctx)
+        after = self.check(need, ctx, writing=True)
         if after.state == "ready" or not after.fixable:
             recorded = self.record(found["want"], ctx, len(ops))
             return Result("ready", f"applied {len(ops)} change{'' if len(ops) == 1 else 's'} to the realm "
