@@ -42,7 +42,7 @@ Feature: An off-cluster deploy block, and the permissions a service declares on 
 
     Examples:
       | block                                                                                                                 | phrase                                                                                                                         |
-      | {"host": "example.example.eu", "needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "a"}]}]} | deploy: host is no setting of an off-cluster block (one without a namespace); it takes version, providers and needs |
+      | {"host": "example.example.eu", "needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "a"}]}]} | deploy: host is no setting of an off-cluster block (one without a namespace); it takes version, providers, executor and needs |
       | {"needs": [{"type": "upstream", "name": "files", "health": "https://files.example.eu/healthz"}]}                      | deploy: namespace is missing: the k3s namespace the service runs in |
       | {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "a"}], "unit": "x"}]}    | deploy: needs[0]: an off-cluster block has no units                                                                             |
       | {"needs": [{"type": "auth.permissions", "realm": "team", "client": "A.eu", "roles": [{"name": "a"}]}]}                 | deploy: needs[0] (auth.permissions): client must be a client's id, in lower case, such as example.eu                          |
@@ -74,3 +74,13 @@ Feature: An off-cluster deploy block, and the permissions a service declares on 
       | server                  | env                                     |
       | no --server             | {"SUSTENAUT_SERVER": "example-host"}    |
       | --server "example-host" | {"PUBRULES_PLANE": "1"}                 |
+
+  Scenario: An off-cluster block may name the namespace its fulfils run in, as the engine's Job
+    Given the deploy block is {"executor": {"namespace": "auth"}, "needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
+    When I check the deploy block
+    Then there is no problem
+
+  Scenario: A cluster service's block has no executor: its fulfils run in its own namespace
+    Given the deploy block's "executor" is {"namespace": "auth"}
+    When I check the deploy block
+    Then the only problem is "deploy: executor is a setting of an off-cluster block only: a cluster service's fulfils run in its own namespace"

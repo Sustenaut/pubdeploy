@@ -59,7 +59,7 @@ from typing import Any
 
 import yaml
 
-from .model import Context, Journal, Need, NeedType, Result, Stop
+from .model import Context, Journal, Need, NeedType, Result, Stop, no_server
 from .schema import BLOCK, DEFAULT_OVERLAY
 
 __all__ = ["Context", "Journal", "Need", "NeedType", "Plan", "Result", "__version__", "check", "load"]
@@ -224,7 +224,7 @@ def context(root: Path, config: dict[str, Any], offline: bool, kubectl_command: 
             unit: str | None = None) -> Context:
     """The context `pubdeploy walk` runs a unit in: the real tools."""
     from .github import api, github_caller, setter  # noqa: PLC0415
-    from .channels import for_block  # noqa: PLC0415
+    from .channels import for_block, here  # noqa: PLC0415
     from .units import OFF_CLUSTER, unit_block  # noqa: PLC0415
     unit = unit or config[BLOCK].get("namespace", OFF_CLUSTER)
     github = github_caller(root)
@@ -234,7 +234,8 @@ def context(root: Path, config: dict[str, Any], offline: bool, kubectl_command: 
     if reach.connection is not None and not offline:
         reach.connection.open()  # a failure shows in the first check that uses it
     return Context(root=root, config=config, block=block, namespace=ns, kubectl=reach.kubectl,
-                   server=reach.server, channel=reach.name, gh=api(github), send=setter(github), http_get=http_get, env=os.environ,
+                   server=reach.server, here=here if os.environ.get("PUBRULES_PLANE") else no_server,
+                   channel=reach.name, gh=api(github), send=setter(github), http_get=http_get, env=os.environ,
                    now=lambda: datetime.now(UTC), rendered=renderer(root, block.get("overlay", DEFAULT_OVERLAY)),
                    offline=offline, slug=slug(root), zones=zones_of(config, zones_file), resolve=resolve, unit=unit)
 

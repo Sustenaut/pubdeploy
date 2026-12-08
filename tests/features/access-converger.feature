@@ -185,12 +185,48 @@ Feature: The access converger: the org's access config applied to a realm's clie
       | 127  | -           | the realm is read over the admin channel  |
       | 1    | refused: no | access-converge.py --status gave no status |
 
-  Scenario: In the engine, which has no admin channel, the fix names the laptop walk
+  Scenario: In the engine, without cluster_admin and script, the fix names both ways to reach the realm
     Given the walk runs in the engine, on the plane
-    And the admin channel answers --status with exit 127 and "-"
     When the auth.access need is checked
     Then its state is "unknown"
+    And its fix says "give the need cluster_admin and script"
     And its fix says "walk this repository from a laptop with the auth checkout beside it"
+
+  Scenario: On the plane, the check reads the realm as its view-only client, the script from GitHub
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
+    And the walk was given the reader's secret
+    When the auth.access need is checked
+    Then its state is "ready"
+    And every command ran in the walk's process as "the reader", with the script from GitHub
+    And no secret is on any command line
+    And its details hold "access-converge.py from example-org/auth@aaaaaaaaaaaa:access-converge.py"
+
+  Scenario: On the plane without the reader's secret, the check is unknown and says what it lacks
+    Given the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its fix says "AUTH_ACCESS_READER_SECRET"
+
+  Scenario: On the plane, a script GitHub won't show makes the check unknown
+    Given the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
+    And the walk was given the reader's secret
+    And GitHub refuses to show the auth repository
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "could not be read through GitHub"
+
+  Scenario: On the plane, a fulfil applies as the admin client, its secret read from the Secret in its own namespace
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    And the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
+    When the auth.access need is fulfilled
+    Then its state is "ready"
+    And a deployment in the environment "access" was recorded with a success status
+    And every command ran in the walk's process as "the admin client", with the script from GitHub
+    And no secret is on any command line
 
   Scenario: Without the script beside the repository, the check is unknown
     Given there is no access-converge.py

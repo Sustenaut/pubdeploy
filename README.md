@@ -601,7 +601,14 @@ engine or not (a site off the cluster declares its permissions too), through Git
 shows without a `pubrules.json` declares nothing, and one it cannot read makes the check
 unknown, never "declares nothing". It also reads the
 realm through auth's `access-converge.py --status` over the admin channel, under a shell that
-sets the admin client's secret from the Secret on the server. `access.plan` says what to
+sets the admin client's secret from the Secret on the server. On the plane (the convergence engine) a need that
+names `cluster_admin` (Keycloak's admin API inside the cluster) and `script` (`OWNER/REPO/PATH`)
+reads `access-converge.py` through GitHub at its default branch's newest commit, named in the
+check's details, and runs it in the walk's own process: a check as the realm's view-only client,
+its secret in `AUTH_ACCESS_READER_SECRET`, which whoever runs the walk gives it; a fulfil as the
+admin client, its secret read from `admin_secret`'s Secret with the walk's own kubectl, so the
+fulfil runs where that Secret is: an off-cluster block's `executor.namespace` tells the engine to
+run its fulfils as a Job there. `access.plan` says what to
 change, each a line the Approve shows:
 
 - grants config gives and Keycloak lacks: "missing in Keycloak", or "added in config" when a

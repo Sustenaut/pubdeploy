@@ -139,6 +139,9 @@ class Context:
     namespace: str
     kubectl: Kubectl = no_kubectl
     server: Server = no_server
+    # A command in the walk's own process, on the plane only (the engine's pod or its Job):
+    # what reaches the cluster from inside it, such as a Service's address.
+    here: Server = no_server
     # How kubectl reaches the cluster: admin (over the server's root SSH),
     # deploy (the server's read-only verb), plain (a kubeconfig) or plane.
     channel: str = "plain"

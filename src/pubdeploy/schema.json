@@ -71,6 +71,14 @@
         }
       }
     },
+    "executor": {
+      "description": "An off-cluster block's: its fulfils run as the convergence engine's Job in this namespace, as that namespace's executor account, and not in the engine's own process.",
+      "type": "object",
+      "x-phrase": "must be an object with the namespace a Job runs the fulfils in",
+      "required": ["namespace"],
+      "additionalProperties": false,
+      "properties": {"namespace": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "x-phrase": "must be a namespace's name"}}
+    },
     "providers": {
       "description": "The packages whose sustenaut.needs types the needs use: ./pubdeploy runs with each wheel, checked against its sha256.",
       "type": "array",
