@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "auth.access, the access converger, declared once in an org's release-state: it reads the roles every repository with deploy on declares (auth.sign-in-client on its domain's client, auth.permissions on its client) through GitHub, and the access block, works out the sets, permissions and members the realm should hold (access.declared, access.desired) and plans the changes (access.plan), reads and changes the realm through auth's access-converge.py over the admin channel (the plan on its standard input, the admin secret set on the server from its Secret), and records each applied fulfil as a GitHub deployment in the environment access, whose payload is what it applied: access taken outside config since then is reported, never put back. Deleting sets or permissions and changing controllers are reported only; switched-off accounts are off-limits; a repository whose needs can't be read makes the check unknown"
-}
