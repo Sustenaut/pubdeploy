@@ -177,9 +177,15 @@ OFF_CLUSTER = Channels("off-cluster", no_kubectl, no_server)
 
 def for_block(block: Mapping[str, Any], kubectl_command: str | None, server_host: str | None,
               env: Mapping[str, str], unit: str = "") -> Channels:
-    """A unit's channels, as `channels` gives them; an off-cluster block (no namespace)
-    reaches no cluster, whatever --kubectl, --server and the environment say."""
+    """A unit's channels, as `channels` gives them. An off-cluster block (no namespace)
+    reaches no cluster, whatever --kubectl, --server and the environment say; given
+    --server HOST itself, and no --kubectl and no plane, it runs commands on the server
+    (auth.access reads and applies a realm there). SUSTENAUT_SERVER alone opens nothing:
+    a site's CI walk sets it and has no use for the server."""
     if "namespace" not in block:
+        if server_host and not kubectl_command and not env.get("PUBRULES_PLANE"):
+            connection = Connection(server_host)
+            return Channels("off-cluster", no_kubectl, admin_server(connection), connection)
         return OFF_CLUSTER
     return channels(kubectl_command, server_host, env, unit)
 

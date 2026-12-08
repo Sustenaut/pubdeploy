@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "An off-cluster deploy block walked with --server HOST (and no --kubectl, off the plane) runs commands on the server, still reaching no cluster: auth.access in release-state reads and applies the realm from a laptop. SUSTENAUT_SERVER alone opens nothing there. In the engine, auth.access's fix names that laptop walk"
+}

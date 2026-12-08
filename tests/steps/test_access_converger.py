@@ -32,7 +32,7 @@ PARAMS = {"realm": "team", "client": CLIENT, "admin": "http://127.0.0.1:30180",
 def org():
     return {"repos": {}, "sets": {}, "people": {}, "live": None, "before": None, "refused": set(),
             "server": [], "gh": [], "want": None, "problems": [], "notes": [], "plan": None, "result": None,
-            "deployments": [], "status": None, "script": True, "state": None, "apply_fails": False}
+            "deployments": [], "status": None, "script": True, "state": None, "apply_fails": False, "env": {}}
 
 
 def need_of(repo: str, client: str, roles: list) -> dict:
@@ -267,7 +267,7 @@ def context(org, root: Path) -> Context:
     if org["script"]:
         (root / "converge.py").write_text("# the script\n")
     return Context.for_tests(root=root, gh=gh, server=server, slug=f"{OWNER}/release-state",
-                             block={"needs": []})
+                             block={"needs": []}, env=org["env"])
 
 
 @when("the auth.access need is checked")
@@ -400,3 +400,13 @@ def reads_commit(org, world):
 @then(parsers.parse('the checkout\'s commit is "{commit}"'))
 def checkout_commit(org, commit):
     assert org["commit"] == (None if commit == "none" else commit)
+
+
+@given("the walk runs in the engine, on the plane")
+def on_plane(org):
+    org["env"] = {"PUBRULES_PLANE": "1"}
+
+
+@then(parsers.parse('its fix says "{text}"'))
+def fix_says(org, text):
+    assert text in (org["result"].fix or ""), org["result"]

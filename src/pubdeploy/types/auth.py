@@ -452,8 +452,10 @@ class Access(Base):
         ran = ctx.server(self.argv(need, "--status", "--realm", p["realm"], "--client", p["client"]),
                          script.read_bytes())
         if ran.returncode == 127:
-            return None, Result("unknown", "the realm is read over the admin channel only",
-                                fix="run the walk with --server HOST, the admin channel"), notes
+            fix = ("the engine's walk has no admin channel yet: walk this repository from a laptop with the auth "
+                   "checkout beside it, ./with-secrets ./pubdeploy walk --server HOST"
+                   if ctx.env.get("PUBRULES_PLANE") else "run the walk with --server HOST, the admin channel")
+            return None, Result("unknown", "the realm is read over the admin channel only", fix=fix), notes
         try:
             live = json.loads(ran.stdout)
         except ValueError:
