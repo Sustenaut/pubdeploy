@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.15.0 is released as v0.15.0 from commit 96e1ed6146b2fc10a530ba030c9b1104b86c9735.",
+      "content": "pubdeploy 0.16.0 is released as v0.16.0 from commit 089cafb0d7223e117d56f30f70527953c25213ac.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.15.0",
+            "0.16.0",
             "pubdeploy --version",
-            "pubdeploy 0.15.0",
-            "v0.15.0",
-            "96e1ed6146b2fc10a530ba030c9b1104b86c9735"
+            "pubdeploy 0.16.0",
+            "v0.16.0",
+            "089cafb0d7223e117d56f30f70527953c25213ac"
           ]
         ]
       },
-      "scope": "the published release v0.15.0 of pubdeploy",
+      "scope": "the published release v0.16.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "96e1ed6146b2fc10a530ba030c9b1104b86c9735"
+          "revision": "089cafb0d7223e117d56f30f70527953c25213ac"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.15.0 was released on 2026-12-08 from commit 96e1ed6146b2fc10a530ba030c9b1104b86c9735 with these changes.",
+      "content": "pubdeploy 0.16.0 was released on 2026-12-08 from commit 089cafb0d7223e117d56f30f70527953c25213ac with these changes.",
       "data": {
         "columns": [
           {
@@ -57,23 +57,19 @@
         ],
         "rows": [
           [
-            "internal",
-            "Move to the latest pub* releases"
-          ],
-          [
             "changed",
-            "auth.access reads the permissions of every repository the state file lists, not only those the engine walks; one without a pubrules.json declares nothing"
+            "An off-cluster deploy block walked with --server HOST (and no --kubectl, off the plane) runs commands on the server, still reaching no cluster: auth.access in release-state reads and applies the realm from a laptop. SUSTENAUT_SERVER alone opens nothing there. In the engine, auth.access's fix names that laptop walk"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.15.0 of pubdeploy",
+      "scope": "the published release v0.16.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "96e1ed6146b2fc10a530ba030c9b1104b86c9735"
+          "revision": "089cafb0d7223e117d56f30f70527953c25213ac"
         }
       ]
     }
