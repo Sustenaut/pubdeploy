@@ -232,6 +232,7 @@ class Journal:
                            "after": list(n.after), "grade": self.grades.get(n.id, "none"), "state": r.state,
                            "fulfilled": r.fulfilled, "summary": r.summary, "fix": r.fix, "details": r.details,
                            "seconds": round(r.seconds, 3), "checked_at": r.checked_at}
+                          | ({"check_seconds": n.check_seconds} if n.check_seconds is not None else {})
                           for n, r in self.entries],
                 "summary": self.counts()}
 

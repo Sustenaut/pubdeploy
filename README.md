@@ -546,7 +546,9 @@ starts on `workflow_run` of main with `actions: read`, and on
 `pubrules bump` rewrites a `push` trigger when it moves that pin across 0.31.0.
 
 `--json` prints a deploy-journal/2 document per unit (a list for more than
-one): each need with its grade and whether it was fulfilled. `--journal URL`
+one): each need with its grade and whether it was fulfilled, and a need
+that gave `check_seconds` with it, so a page can say why its check may take
+longer. `--journal URL`
 (or `PUBRULES_JOURNAL_URL`) also writes it to storage, as a file of the tenant
 `plane`, and moves the head `OWNER.REPO.UNIT` (lower case, as storage's head names are) to it, If-Match its
 ETag, trying once more when another walk moved it first. The token is

@@ -423,6 +423,12 @@ def journal_needs(world, count):
     assert all("params" not in n for n in world.journal["needs"])
 
 
+@then(parsers.parse('the journal gives "{need_id}" the check_seconds {seconds:g}, and no other need any'))
+def journal_check_seconds(world, need_id, seconds):
+    given = {n["id"]: n["check_seconds"] for n in world.journal["needs"] if "check_seconds" in n}
+    assert given == {need_id: seconds}, given
+
+
 @then(parsers.parse("the journal counts {ready:d} ready and {unknown:d} unknown"))
 def journal_counts(world, ready, unknown):
     assert world.journal["summary"] == {"ready": ready, "missing": 0, "drift": 0, "blocked": 0, "unknown": unknown}
