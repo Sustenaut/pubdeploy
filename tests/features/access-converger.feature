@@ -1,0 +1,228 @@
+Feature: The access converger: the org's access config applied to a realm's client
+  auth.access, in an org's release-state, reads the permissions every repository's needs
+  declare on the realm's client (auth.sign-in-client on its domain's client, auth.permissions
+  on the client it names) and the access block, reads the realm through auth's
+  access-converge.py over the admin channel, and plans what to change (access.plan). Each
+  scenario's repositories are service (a sign-in client on example.eu declaring data and
+  docs-reviewers) and storage (auth.permissions on example.eu declaring storage-review, in the
+  set docs-reviewers), and the controller is owner@example.eu.
+
+  Background:
+    Given the repository "service" declares on "example.eu" the roles [{"name": "data", "description": "Explore data"}, {"name": "docs-reviewers", "description": "Sign off docs"}]
+    And the repository "storage" declares on "example.eu" the roles [{"name": "storage-review", "description": "Read drafts", "set": "docs-reviewers"}]
+
+  Scenario: Each permission lands in its default set, and the org's people are its members
+    Given the people are {"anna@example.org": {"sets": ["data", "docs-reviewers"]}}
+    When the converger works out what the realm should hold
+    Then there is no problem
+    And the set "data" holds "data" with the members "anna@example.org"
+    And the set "docs-reviewers" holds "docs-reviewers, storage-review" with the members "anna@example.org"
+    And the set "docs-reviewers" is described "Sign off docs"
+
+  Scenario Outline: What stops the converger, before it reads the realm
+    Given the access sets are <sets>
+    And the people are <people>
+    When the converger works out what the realm should hold
+    Then a problem is "<problem>"
+
+    Examples:
+      | sets                                                         | people                                    | problem                                                                     |
+      | {"empty": {"description": "Nothing"}}                        | {}                                        | access: sets.empty: no permission reaches it, so it would be an empty set   |
+      | {"data": {"permissions": ["example.eu/ghost"]}}               | {}                                        | access: sets.data holds example.eu/ghost, which no need declares            |
+      | {}                                                           | {"anna@example.org": {"sets": ["ghost"]}} | access: people.anna@example.org is in ghost, a set no permission reaches    |
+
+  Scenario: A role two repositories declare differently stops it
+    Given the repository "other" declares on "example.eu" the roles [{"name": "data", "description": "Something else"}]
+    When the converger works out what the realm should hold
+    Then a problem is "data is declared by other and by service, differently: give it one description and one set"
+
+  Scenario: A role without a description stops it
+    Given the repository "other" declares on "example.eu" the roles [{"name": "plain"}]
+    When the converger works out what the realm should hold
+    Then a problem is "plain has no description: give it one in other's need"
+
+  Scenario: An override that only repeats the defaults is noted, not refused
+    Given the access sets are {"data": {"permissions": ["example.eu/data"]}}
+    When the converger works out what the realm should hold
+    Then there is no problem
+    And it notes "access: sets.data.permissions only repeats what the needs give it"
+
+  Scenario: A realm that holds the config plans nothing
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    When the converger plans
+    Then it plans no operation
+    And it reports nothing
+
+  Scenario: Without a record of what was last applied, every grant Keycloak lacks is "missing in Keycloak"
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    But the realm's set "data" has no members
+    When the converger plans
+    Then it plans "put anna@example.org in the set data (missing in Keycloak)"
+
+  Scenario: Taken away outside config since the last apply: reported, never put back
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied
+    But the realm's set "data" has no members
+    When the converger plans
+    Then it plans no operation
+    And it reports "anna@example.org was taken out of the set data outside config: put them back with a pull request, or take them out of config"
+
+  Scenario: Added in config since the last apply: applied
+    Given the realm holds what the config wants
+    And that is what was last applied
+    And the people are {"bob@example.org": {"sets": ["data"]}}
+    And the realm has the account "bob@example.org"
+    When the converger plans
+    Then it plans "put bob@example.org in the set data (added in config)"
+
+  Scenario: Access Keycloak gives beyond config is taken away
+    Given the realm holds what the config wants
+    And the realm's set "data" also has the member "eve@example.org"
+    And the realm's set "data" also holds "docs-reviewers"
+    When the converger plans
+    Then it plans "take eve@example.org out of the set data (not in config)"
+    And it plans "take docs-reviewers from the set data (not in config)"
+
+  Scenario: A new person is invited; a switched-off one is off-limits
+    Given the realm holds what the config wants
+    And the people are {"new@example.org": {"sets": ["data"]}, "gone@example.org": {"sets": ["data"]}}
+    And the realm has the switched-off account "gone@example.org"
+    When the converger plans
+    Then it plans "make an account for new@example.org and send the invitation (the only email the converger causes)"
+    And it plans "put new@example.org in the set data (missing in Keycloak)"
+    And it reports "gone@example.org is in config for data, and their account is switched off or removed: off-limits, pending removal from config"
+    And it plans nothing for "gone@example.org"
+
+  Scenario: Deletions and controllers are only reported
+    Given the realm holds what the config wants
+    And the realm also has the set "old" and the permission "retired"
+    And the realm's controller is "someone@example.org"
+    When the converger plans
+    Then it plans no operation
+    And it reports "the set old is in Keycloak and no permission reaches it in config: deleting it takes an explicit Approve of its own"
+    And it reports "the permission retired is in Keycloak and no need declares it: deleting it takes an explicit Approve of its own"
+    And it reports "controllers in Keycloak are someone@example.org, config says owner@example.eu: the converger never changes controllers; do it by hand"
+
+  Scenario: The need reads every repository's needs, the realm over the admin channel, and checks
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    When the auth.access need is checked
+    Then its state is "drift"
+    And its details hold "put anna@example.org in the set data (missing in Keycloak)"
+    And the admin channel ran access-converge.py --status, its secret set on the server and named on no command line
+
+  Scenario: A repository whose needs cannot be read makes the check unknown, never "declares nothing"
+    Given GitHub refuses to show the repository "storage"
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "the needs of example-org/storage could not be read"
+
+  Scenario: The fulfil applies the plan on the script's standard input, and records what it applied
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    When the auth.access need is fulfilled
+    Then the admin channel was given the plan on standard input, not on the command line
+    And a deployment in the environment "access" was recorded with a success status
+
+  Scenario: A realm that holds the config is ready
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    When the auth.access need is checked
+    Then its state is "ready"
+
+  Scenario: Differences it only reports leave the check drifted, and not the fulfil's to fix
+    Given the realm holds what the config wants
+    And the realm also has the set "old" and the permission "retired"
+    When the auth.access need is checked
+    Then its state is "drift"
+    And it is not the fulfil's to fix
+
+  Scenario: The last apply is read from the newest deployment whose newest status is success
+    Given the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    And the people are {"bob@example.org": {"sets": ["data"]}}
+    And the realm has the account "bob@example.org"
+    When the auth.access need is checked
+    Then its details hold "put bob@example.org in the set data (added in config)"
+
+  Scenario: Deployments GitHub won't show make the check unknown
+    Given GitHub refuses to show the deployments
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "the last applied access could not be read"
+
+  Scenario Outline: What the realm's script answers that the check can't use
+    Given the admin channel answers --status with exit <code> and "<said>"
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "<summary>"
+
+    Examples:
+      | code | said        | summary                                   |
+      | 127  | -           | the realm is read over the admin channel  |
+      | 1    | refused: no | access-converge.py --status gave no status |
+
+  Scenario: Without the script beside the repository, the check is unknown
+    Given there is no access-converge.py
+    When the auth.access need is checked
+    Then its state is "unknown"
+    And its summary says "no access-converge.py at converge.py"
+
+  Scenario Outline: A state file the converger cannot use blocks it
+    Given the state file is <state>
+    When the auth.access need is checked
+    Then its state is "blocked"
+    And its summary says "<summary>"
+
+    Examples:
+      | state                                       | summary                        |
+      | not json                                    | cannot be read                 |
+      | {"owner": "example-org", "repos": {}}       | has no access block            |
+      | {"owner": "example-org", "access": {}}      | the access block is not sound  |
+
+  Scenario: A config problem blocks the check, naming it
+    Given the people are {"anna@example.org": {"sets": ["ghost"]}}
+    When the auth.access need is checked
+    Then its state is "blocked"
+    And its details hold "access: people.anna@example.org is in ghost, a set no permission reaches"
+
+  Scenario: A plan the realm stops partway is a failed fulfil, with what was done
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm refuses the plan after one change
+    When the auth.access need is fulfilled
+    Then its state is "missing"
+    And its summary says "the realm took 1 of 2 changes"
+    And no deployment was recorded
+
+  Scenario: A deployment GitHub refuses to record leaves the fulfil done, and says so
+    Given the realm holds what the config wants
+    And the realm's set "data" has no members
+    And the people are {"anna@example.org": {"sets": ["data"]}}
+    And GitHub refuses to record deployments
+    When the auth.access need is fulfilled
+    Then its state is "ready"
+    And its details hold a line starting "not recorded as applied"
+
+  Scenario Outline: The commit a deployment is recorded at is read from .git
+    Given the checkout's .git is <git>
+    When the converger reads the checkout's commit
+    Then the checkout's commit is "<commit>"
+
+    Examples:
+      | git                                                                                    | commit                                   |
+      | detached at 0123456789abcdef0123456789abcdef01234567                                   | 0123456789abcdef0123456789abcdef01234567 |
+      | on main, a loose ref at 89abcdef0123456789abcdef0123456789abcdef                       | 89abcdef0123456789abcdef0123456789abcdef |
+      | on main, a packed ref at fedcba9876543210fedcba9876543210fedcba98                      | fedcba9876543210fedcba9876543210fedcba98 |
+      | missing                                                                                | none                                     |
+
+  Scenario: An override on another client is noted and left alone
+    Given the access sets are {"data": {"permissions": ["other.eu/thing"]}}
+    When the converger works out what the realm should hold
+    Then it notes "access: sets.data holds other.eu/thing, on a client this converger does not apply (example.eu): left alone"
