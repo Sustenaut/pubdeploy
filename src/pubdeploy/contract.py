@@ -35,7 +35,7 @@ GROUPS = (NEEDS, WALK)
 CONTEXT = frozenset({"root", "config", "block", "namespace", "unit", "channel", "kubectl", "server", "gh", "send",
                      "bitwarden_writer", "http_get", "env", "now", "rendered", "offline", "slug", "zones", "resolve",
                      "values", "types", "needs", "results", "sleep", "dispatched"})
-NEED = frozenset({"id", "type", "name", "params", "implied_by", "after"})
+NEED = frozenset({"id", "type", "name", "params", "implied_by", "after", "check_seconds"})
 RESULT = frozenset({"state", "summary", "fix", "details"})
 RESULT_OPTIONAL = frozenset({"fixable", "step"})
 TYPE = frozenset({"type", "schema", "grade", "budget", "offline", "default_name", "depends_on", "check", "fulfil"})

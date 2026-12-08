@@ -505,7 +505,7 @@ timeout)`, `env`, `now()`, `rendered()`, `offline`, `slug`, `zones`,
 Result: a result is any object with `state`, `summary`, `fix` and `details`,
 and optionally `fixable` and `step`.
 
-Need: a need has `id`, `type`, `name`, `params`, `implied_by` and `after`.
+Need: a need has `id`, `type`, `name`, `params`, `implied_by`, `after` and `check_seconds` (None unless the block gave one).
 
 Type: a type has `type`, `schema`, `grade`, `budget`, `offline`,
 `default_name`, `depends_on`, `check` and `fulfil`, and optionally
