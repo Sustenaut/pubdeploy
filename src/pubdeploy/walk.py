@@ -52,7 +52,7 @@ def stamp(ctx: Context) -> str:
 def timed(kind: NeedType, need: Need, ctx: Context, step: str = "check") -> Result:
     """One check, or one fulfil, within its budget."""
     box: list[Result | BaseException] = []
-    budget = kind.budget if step == "check" else fulfil_budget(kind)
+    budget = (getattr(need, "check_seconds", None) or kind.budget) if step == "check" else fulfil_budget(kind)
     if ctx.budget_cap is not None:
         budget = max(0.0, min(budget, ctx.budget_cap))
     method = kind.check if step == "check" else kind.fulfil
@@ -78,7 +78,8 @@ def timed(kind: NeedType, need: Need, ctx: Context, step: str = "check") -> Resu
                         fix="walk the need again when it may take its time")
     elif not box:
         result = Result("unknown", f"the {step} took longer than {budget:g} s, and was left",
-                        fix=f"run it again; if it is always slow, see what {need.type} waits on")
+                        fix=f"run it again; if it is always slow, see what {need.type} waits on, or, "
+                            "where a longer check is expected, give the need a check_seconds that fits")
     elif isinstance(box[0], BaseException):
         result = Result("unknown", f"the {step} failed ({type(box[0]).__name__})",
                         fix=f"this is a fault in {need.type}'s {step}: report it")

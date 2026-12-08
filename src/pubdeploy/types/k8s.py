@@ -163,7 +163,7 @@ class Manifests(Base):
     online, each object in it is in the cluster."""
     type = "k8s.manifests"
     grade = "auto"
-    budget = 10.0
+    budget = 5.0
     fulfil_budget = 60.0
     offline = True
     needs_of_context = ("kubectl-write",)

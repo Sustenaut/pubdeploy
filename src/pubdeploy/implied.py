@@ -34,7 +34,7 @@ DEPLOY_SETTINGS = {"SUSTENAUT_SERVER": "variable", "SUSTENAUT_KNOWN_HOSTS": "var
                    "SUSTENAUT_DEPLOY_SSH_KEY": "secret", "TS_GH_OAUTH_CLIENT_ID": "secret",
                    "TS_GH_OAUTH_SECRET": "secret"}
 SERVER_NAMES = ("SUSTENAUT_SERVER", "SUSTENAUT_KNOWN_HOSTS", "SUSTENAUT_DEPLOY_SSH_KEY")
-COMMON = ("type", "name", "after", "unit")
+COMMON = ("type", "name", "after", "unit", "check_seconds")
 # The shapes the manifests ask of a value (pubdeploy.k8s), by the name a
 # k8s.secret need gives the shape, which pubsec's type checks.
 SHAPE_NAMES = {k8s.COOKIE_SECRET.what: "oauth2-proxy-cookie"}
@@ -78,7 +78,7 @@ class Builder:
             keys = sorted(set(had.params.get("keys", [])) | set(params.get("keys", [])))
             shapes = {**params.get("shapes", {}), **had.params.get("shapes", {})}
             merged = {**had.params, "keys": keys} | ({"shapes": shapes} if shapes else {})
-        self.needs[need.id] = Need(kind, had.name, merged, by, had.after)
+        self.needs[need.id] = Need(kind, had.name, merged, by, had.after, had.check_seconds)
 
 
 def build(config: dict[str, Any], types: dict[str, NeedType], root: Any = None, namespace: str | None = None,
@@ -99,7 +99,7 @@ def build(config: dict[str, Any], types: dict[str, NeedType], root: Any = None, 
         kind = types[entry["type"]]
         params = {k: v for k, v in entry.items() if k not in COMMON}
         name = entry.get("name") or kind.default_name(params) or ns
-        need = Need(entry["type"], name, params, None, tuple(entry.get("after", [])))
+        need = Need(entry["type"], name, params, None, tuple(entry.get("after", [])), entry.get("check_seconds"))
         if entry.get("unit", unit) != unit:
             continue
         text = json.dumps(entry, sort_keys=True)

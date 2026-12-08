@@ -89,7 +89,7 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
   Scenario: A key a need's type does not take is named, with the keys it takes
     Given the deploy block also needs {"type": "upstream", "name": "files", "health": "https://files.example.eu/healthz", "healthz": "/"}
     When I check the deploy block
-    Then the only problem is "deploy: needs[6] (upstream:files): healthz is not a setting of upstream; it takes type, name, after, unit and health"
+    Then the only problem is "deploy: needs[6] (upstream:files): healthz is not a setting of upstream; it takes type, name, after, unit, check_seconds and health"
 
   Scenario: A need's own key that is malformed is named
     Given the deploy block also needs {"type": "upstream", "name": "files", "health": "http://files.example.eu/healthz"}
@@ -135,6 +135,17 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
     When I check the deploy block
     Then the only problem is "deploy: these needs wait for each other: deploy.rollout:example -> github.gate:example -> upstream:storage -> service.health:example -> deploy.rollout:example"
 
+  Scenario Outline: A need's check_seconds is 1 to 60 seconds
+    Given the deploy block also needs {"type": "k8s.manifests", "path": "k8s/app.yaml", "check_seconds": <seconds>}
+    When I check the deploy block
+    Then the only problem is "deploy: needs[6] (k8s.manifests): check_seconds must be the seconds this need's check may take: 1 to 60"
+
+    Examples:
+      | seconds |
+      | 0       |
+      | 61      |
+      | "30"    |
+
   Scenario: A k8s.manifests path must be a file
     Given the deploy block also needs {"type": "k8s.manifests", "path": "k8s/admin/gone.yaml"}
     When I check the deploy block
@@ -174,7 +185,7 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
     And the listing shows "example.thing" graded "none", from "example-needs", taking "size?"
     And the listing shows "k8s.secret" graded "auto", from "standin", taking "keys?, shapes?"
     And the listing shows "k8s.namespace" graded "auto", from "pubdeploy", taking "-"
-    And it prints "25 types; every need also takes type, name, after and unit"
+    And it prints "25 types; every need also takes type, name, after, unit and check_seconds"
 
   Scenario: A package offering a type pubrules has is left out, naming both
     Given the package "example-needs" offers the need type "k8s.namespace"

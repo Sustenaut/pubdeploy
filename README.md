@@ -256,7 +256,8 @@ looked at, and `pubrules sync` writes no service-needs workflow for it:
 must be in `.github/workflows`, and `overlay` (default `k8s`) must hold a
 `kustomization.yaml`. Each need has a `type`, maybe a `name` (each type has a
 default; a need's id is `TYPE:NAME`), maybe `after`, the ids it waits for,
-and its type's keys; `pubdeploy types` lists them. A need with a `secret`
+maybe `check_seconds`, how long its check may take when that is expected to
+be longer than its type's budget (1 to 60), and its type's keys; `pubdeploy types` lists them. A need with a `secret`
 (`{"name", "key"?, "decode"?: "base64"}`) says it fills that Kubernetes
 Secret.
 
@@ -313,7 +314,7 @@ with a `type`, a JSON `schema` of its keys that takes no other, a `grade`, a
 `depends_on`, `check` and `fulfil`; and optionally a `fulfil_budget` (at
 most 900 seconds, default 60). It need import nothing of pubdeploy's: any
 result with `state`, `summary`, `fix` and `details` serves. The walk takes
-`type`, `name`, `after` and `unit` out of a need's params, and a `secret` on
+`type`, `name`, `after`, `unit` and `check_seconds` out of a need's params, and a `secret` on
 any need implies the `k8s.secret` it fills. One pubdeploy cannot use is left
 out with a warning. `deploy.providers` names the packages a repository's
 needs use, and the managed `./pubdeploy` runs with each:

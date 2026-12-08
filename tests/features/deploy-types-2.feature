@@ -132,7 +132,7 @@ Feature: The need types phase 2 adds: a sign-in client, a storage tenant, a vari
     Then the problems are
       | problem                                                                                                                                                                                                                  |
       | deploy: needs[6] (auth.sign-in-client): roles is missing                                                                                                                                                                 |
-      | deploy: needs[6] (auth.sign-in-client): role is not a setting of auth.sign-in-client; it takes type, name, after, unit, realm, roles, auth, domain, host, state, client_name, register_app, approvals, access and secret |
+      | deploy: needs[6] (auth.sign-in-client): role is not a setting of auth.sign-in-client; it takes type, name, after, unit, check_seconds, realm, roles, auth, domain, host, state, client_name, register_app, approvals, access and secret |
 
   # --- storage.tenant -------------------------------------------------------------
 

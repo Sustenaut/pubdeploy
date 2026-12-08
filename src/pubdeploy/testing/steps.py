@@ -739,6 +739,22 @@ def budget(monkeypatch, kind, seconds):
     monkeypatch.setattr(builtin(kind), "budget", seconds)
 
 
+@given(parsers.parse('the need "{need_id}" allows its check {seconds:g} seconds'))
+def allows_check(world, need_id, seconds):
+    entry(world, need_id)["check_seconds"] = seconds
+
+
+@given(parsers.parse('the "{kind}" check takes {seconds:g} seconds'))
+def slow_check_alone(monkeypatch, kind, seconds):
+    t = builtin(kind)
+    check = t.check
+
+    def slow(need, ctx):
+        time.sleep(seconds)
+        return check(need, ctx)
+    monkeypatch.setattr(t, "check", slow)
+
+
 @given(parsers.parse('the "{kind}" check takes {seconds:g} seconds, and the walk waits for it'))
 def slow_check(monkeypatch, kind, seconds):
     t = builtin(kind)
