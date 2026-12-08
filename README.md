@@ -593,8 +593,10 @@ Declared once, in release-state's own deploy block (off the cluster):
  "admin_secret": {"namespace": "auth", "name": "auth-secrets", "key": "config-client-secret"}}
 ```
 
-Its check reads the `pubrules.json` of every repository the state file has `deploy` on,
-through GitHub (one it cannot read makes the check unknown: never "declares nothing"), and the
+Its check reads the `pubrules.json` of every repository the state file lists, walked by the
+engine or not (a site off the cluster declares its permissions too), through GitHub: one GitHub
+shows without a `pubrules.json` declares nothing, and one it cannot read makes the check
+unknown, never "declares nothing". It also reads the
 realm through auth's `access-converge.py --status` over the admin channel, under a shell that
 sets the admin client's secret from the Secret on the server. `access.plan` says what to
 change, each a line the Approve shows:
