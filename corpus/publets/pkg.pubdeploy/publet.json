@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.16.0 is released as v0.16.0 from commit 089cafb0d7223e117d56f30f70527953c25213ac.",
+      "content": "pubdeploy 0.16.1 is released as v0.16.1 from commit 55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.16.0",
+            "0.16.1",
             "pubdeploy --version",
-            "pubdeploy 0.16.0",
-            "v0.16.0",
-            "089cafb0d7223e117d56f30f70527953c25213ac"
+            "pubdeploy 0.16.1",
+            "v0.16.1",
+            "55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c"
           ]
         ]
       },
-      "scope": "the published release v0.16.0 of pubdeploy",
+      "scope": "the published release v0.16.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "089cafb0d7223e117d56f30f70527953c25213ac"
+          "revision": "55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.16.0 was released on 2026-12-08 from commit 089cafb0d7223e117d56f30f70527953c25213ac with these changes.",
+      "content": "pubdeploy 0.16.1 was released on 2026-12-08 from commit 55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "changed",
-            "An off-cluster deploy block walked with --server HOST (and no --kubectl, off the plane) runs commands on the server, still reaching no cluster: auth.access in release-state reads and applies the realm from a laptop. SUSTENAUT_SERVER alone opens nothing there. In the engine, auth.access's fix names that laptop walk"
+            "added",
+            "auth.access reaches the realm on the plane: with cluster_admin and script it reads access-converge.py through GitHub at the default branch's newest commit and runs it in the walk's own process, a check as the realm's view-only client (AUTH_ACCESS_READER_SECRET), a fulfil as the admin client whose secret it reads from admin_secret's Secret with its own kubectl. An off-cluster block's executor.namespace says its fulfils run as the engine's Job in that namespace"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.16.0 of pubdeploy",
+      "scope": "the published release v0.16.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "089cafb0d7223e117d56f30f70527953c25213ac"
+          "revision": "55f555dcdb31273ad6e17a6e2bd43e705ddc2b2c"
         }
       ]
     }
