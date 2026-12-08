@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "k8s.manifests asks kubectl about its file's objects once per namespace, not once per object, and its check budget is 10 s: a file of 19 objects across a dozen namespaces no longer overran the check over the admin channel, which left it unknown and never applied"
-}

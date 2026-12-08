@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "A need may say check_seconds (1 to 60): its check is expected to take that long, and is given it instead of its type's budget; a check left for taking too long says so in its fix"
-}
