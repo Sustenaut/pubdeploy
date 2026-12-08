@@ -84,3 +84,19 @@ Feature: An off-cluster deploy block, and the permissions a service declares on 
     Given the deploy block's "executor" is {"namespace": "auth"}
     When I check the deploy block
     Then the only problem is "deploy: executor is a setting of an off-cluster block only: a cluster service's fulfils run in its own namespace"
+
+  Scenario: --unit "" names an off-cluster block's one unit, as the engine and its Job pass it
+    Given the deploy block is {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
+    When I run pubdeploy "walk" "--offline" "--unit="
+    Then it succeeds
+    And it prints "auth.permissions:example.eu"
+
+  Scenario: The machine of an off-cluster block's unit, named ""
+    Given the deploy block is {"needs": [{"type": "auth.permissions", "realm": "team", "client": "example.eu", "roles": [{"name": "example-corpus", "description": "Write the corpus"}]}]}
+    When I run pubdeploy "machine" "--unit="
+    Then it succeeds
+
+  Scenario: A cluster block has no unit named ""
+    When I run pubdeploy "walk" "--offline" "--unit="
+    Then it fails
+    And stderr mentions "--unit  is no unit of the deploy block"

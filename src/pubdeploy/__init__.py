@@ -378,6 +378,12 @@ def unit_block(config: dict[str, Any], unit: str | None) -> dict[str, Any]:
     return block_of(block, unit) if unit and isinstance(block, dict) and "namespace" in block else block
 
 
+def off_cluster_unit(unit: str | None, units: list) -> str | None:
+    """An off-cluster block's one unit has no name: its journal says "" and the engine passes
+    `--unit ""` (its walks, a live run's machine, a Job's executor), which names that unit."""
+    return None if unit == "" and units == [None] else unit
+
+
 def run_machine(root: Path, unit: str | None, mode: str | None, modes: dict[str, str]) -> int:
     """`pubdeploy machine`: the unit's machine, as JSON, from pubrules.json alone."""
     from . import machine  # noqa: PLC0415
@@ -389,6 +395,7 @@ def run_machine(root: Path, unit: str | None, mode: str | None, modes: dict[str,
         print(f"pubdeploy: {BLOCK}: pubrules.json has no deploy block", file=sys.stderr)
         return 2
     units = names(config[BLOCK]) if isinstance(config[BLOCK], dict) and "namespace" in config[BLOCK] else [None]
+    unit = off_cluster_unit(unit, units)
     if unit is None and len(units) > 1:
         print(f"pubdeploy: deploy: give --unit, one of {', '.join(map(str, units))}", file=sys.stderr)
         return 2
@@ -441,6 +448,7 @@ def run_walk(root: Path, offline: bool, as_json: bool, kubectl_command: str | No
         print("pubdeploy: deploy: --fulfil does not run --offline", file=sys.stderr)
         return 2
     units = names(config[BLOCK]) if isinstance(config[BLOCK], dict) and "namespace" in config[BLOCK] else [None]
+    unit = off_cluster_unit(unit, units)
     if unit is not None and unit not in units:
         print(f"pubdeploy: deploy: --unit {unit} is no unit of the deploy block; it has {', '.join(map(str, units))}",
               file=sys.stderr)

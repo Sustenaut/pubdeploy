@@ -530,7 +530,8 @@ without that verb, by name alone. Any other `--kubectl`, or `kubectl`, is
 what its kubeconfig may do. An off-cluster block (no namespace) reaches no cluster; given
 `--server HOST` itself, with no `--kubectl` and off the plane, it runs commands on the server
 (auth.access reads and applies a realm that way), while `SUSTENAUT_SERVER` alone opens nothing
-for it. A value moves only on a standard input: never
+for it. Its one unit has no name (its journal says `""`), and `--unit ""` names it, as the
+engine's Fulfil and a live run's Job pass it. A value moves only on a standard input: never
 in an argv, a file, a log or the journal.
 
 `deploy.units` adds units beside the top level's, each with its own
