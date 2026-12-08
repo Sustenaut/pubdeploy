@@ -492,10 +492,12 @@ class Access(Base):
                                    fix=f"fix pubrules.json in {owner}/{name}")
         return out, None
 
-    def reckon(self, need: Need, ctx: Context,
-               writing: bool = False) -> tuple[dict[str, Any] | None, Result | None, list[str]]:
+    def reckon(self, need: Need, ctx: Context, writing: bool = False,
+               reached: dict[str, Any] | None = None) -> tuple[dict[str, Any] | None, Result | None, list[str]]:
         """The plan, or the result that stops it, and notes. `writing`: for a fulfil, which reads
-        and applies as the admin client; a check reads as whatever reads."""
+        and applies as the admin client; a check reads as whatever reads. `reached`, if given,
+        gets how the realm was reached (run) and the script's bytes (script), for the fulfil to
+        apply with the same."""
         from .. import access  # noqa: PLC0415
         p = need.params
         path = Path(ctx.root) / p.get("state", access.FILE)
@@ -542,7 +544,9 @@ class Access(Base):
         if unread:
             return None, Result("unknown", unread, fix=f"see that GitHub answers for {ctx.slug}"), notes
         found = access.plan(want, live, before)
-        found["want"], found["run"], found["script"] = want, run, body
+        found["want"] = want
+        if reached is not None:  # beside the plan, never in it: the plan stays JSON
+            reached.update(run=run, script=body)
         return found, None, notes
 
     def check(self, need: Need, ctx: Context, writing: bool = False) -> Result:
@@ -565,7 +569,8 @@ class Access(Base):
         return f"apply the access config to the realm {need.params['realm']}: the plan's lines"
 
     def fulfil(self, need: Need, ctx: Context) -> Result:
-        found, stopped, _ = self.reckon(need, ctx, writing=True)
+        reached: dict[str, Any] = {}
+        found, stopped, _ = self.reckon(need, ctx, writing=True, reached=reached)
         if stopped is not None:
             return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
         ops = found["operations"]
@@ -573,7 +578,7 @@ class Access(Base):
             p = need.params
             body = {"realm": p["realm"], "client": p["client"],
                     "operations": [{k: v for k, v in o.items() if k != "line"} for o in ops]}
-            ran = found["run"]([], plan_head(body) + found["script"])
+            ran = reached["run"]([], plan_head(body) + reached["script"])
             if ran.returncode != 0:
                 done = [line for line in ran.stdout.splitlines() if line.strip()]
                 result = failed(f"the realm took {len(done)} of {len(ops)} changes", ran)
