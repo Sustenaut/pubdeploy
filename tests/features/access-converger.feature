@@ -295,6 +295,38 @@ Feature: The access converger: the org's access config applied to a realm's clie
     And its details hold "switched anna@example.org off and stamped it removed"
     And the script ran with "--remove anna@example.org --by owner@example.eu --realm team", nothing on its standard input but the script
 
+  Scenario: Remove person takes them out of the record of what was applied, so a later Fulfil can put them back in
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And the record of what was applied was amended at its commit, without "anna@example.org" in any set
+    And its details hold "the record of what was applied no longer has anna@example.org in data"
+
+  Scenario: Remove person of someone the record never had amends nothing
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    When "owner@example.eu" removes "bob@example.org" through the auth.access need
+    Then its state is "ready"
+    And no deployment was recorded
+
+  Scenario: A record GitHub refuses to amend leaves Remove person done, and says so
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    And GitHub refuses to record deployments
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And a detail line says "not amended" and "the record of what was applied still has anna@example.org in data"
+
+  Scenario: A record GitHub won't show leaves Remove person done, and says so
+    Given GitHub refuses to show the deployments
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And its details hold a line starting "not amended: the last applied access could not be read"
+
   Scenario: On the plane, Remove person runs as the admin client, the script from GitHub
     Given the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
     When "owner@example.eu" removes "anna@example.org" through the auth.access need

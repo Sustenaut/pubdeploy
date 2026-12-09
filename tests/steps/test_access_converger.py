@@ -356,7 +356,15 @@ def not_fixable(org):
 @given("that is what was last applied, recorded as a deployment")
 def applied_deployment(org):
     sets = {n: {"permissions": e["permissions"], "members": e["members"]} for n, e in live(org)["sets"].items()}
-    org["deployments"] = [{"id": 3, "payload": json.dumps({"sets": sets})}]
+    org["deployments"] = [{"id": 3, "sha": "b" * 40, "payload": json.dumps({"sets": sets})}]
+
+
+@then(parsers.parse('the record of what was applied was amended at its commit, without "{address}" in any set'))
+def amended(org, address):
+    made = [b for m, p, b in org["gh"] if m == "POST" and p.endswith("/deployments")]
+    assert len(made) == 1 and made[0]["ref"] == "b" * 40 and made[0]["environment"] == "access", made
+    assert not [n for n, e in made[0]["payload"]["sets"].items() if address in e["members"]], made[0]["payload"]
+    assert [b for m, p, b in org["gh"] if m == "POST" and p.endswith("/statuses") and b["state"] == "success"]
 
 
 @given("GitHub refuses to show the deployments")
@@ -507,3 +515,8 @@ def ran_remove(org, args):
 @then("nothing ran")
 def nothing_ran(org):
     assert org["server"] == [], org["server"]
+
+
+@then(parsers.parse('a detail line says "{first}" and "{second}"'))
+def details_hold_both(org, first, second):
+    assert any(first in d and second in d for d in org["result"].details), org["result"].details

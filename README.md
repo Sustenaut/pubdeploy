@@ -643,7 +643,11 @@ runs `access-converge.py --remove EMAIL --by EMAIL`, which switches the account 
 it removed, signs it out and takes it out of every set and role. `--by` (default
 `PUBRULES_WALK_BY`, which the engine sets) must be an enabled controller; the script refuses
 anyone else, and the one asking as the one removed. It changes no config: the access page's
-pull request takes the person out of the access block. Exit 1 when it was not done.
+pull request takes the person out of the access block. Once done, it also records the last
+apply again, at the same commit, without the person in any set: a later fulfil then sees them,
+if config names them and Put back has switched them on, as added in config and puts them back
+in, rather than reporting their sets as narrowing drift. A record GitHub refuses leaves Remove
+person done, with a detail line starting "not amended". Exit 1 when it was not done.
 
 `pubdeploy access-restore EMAIL` (Put back) and `pubdeploy access-resend EMAIL` (Resend
 invitation) take the same options and reach the realm the same way, running
