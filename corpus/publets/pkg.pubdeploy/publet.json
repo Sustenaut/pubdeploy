@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.17.0 is released as v0.17.0 from commit 5a900f5670d01b28f44989456dd6189f4d377fbd.",
+      "content": "pubdeploy 0.17.1 is released as v0.17.1 from commit cb87599bcace65ad9c7d9c18072748696e86c125.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.17.0",
+            "0.17.1",
             "pubdeploy --version",
-            "pubdeploy 0.17.0",
-            "v0.17.0",
-            "5a900f5670d01b28f44989456dd6189f4d377fbd"
+            "pubdeploy 0.17.1",
+            "v0.17.1",
+            "cb87599bcace65ad9c7d9c18072748696e86c125"
           ]
         ]
       },
-      "scope": "the published release v0.17.0 of pubdeploy",
+      "scope": "the published release v0.17.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "5a900f5670d01b28f44989456dd6189f4d377fbd"
+          "revision": "cb87599bcace65ad9c7d9c18072748696e86c125"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.17.0 was released on 2026-12-09 from commit 5a900f5670d01b28f44989456dd6189f4d377fbd with these changes.",
+      "content": "pubdeploy 0.17.1 was released on 2026-12-09 from commit cb87599bcace65ad9c7d9c18072748696e86c125 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "changed",
-            "The github.* needs come from pubrules.json's bitwarden block (version 1): its to_github (the old top-level secrets list) and github_app. A top-level secrets or github_app implies nothing; implied_by says to_github where it said secrets"
+            "added",
+            "pubdeploy access-remove: Remove person through the auth.access need (access-converge.py --remove), reached as the fulfil is"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.0 of pubdeploy",
+      "scope": "the published release v0.17.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "5a900f5670d01b28f44989456dd6189f4d377fbd"
+          "revision": "cb87599bcace65ad9c7d9c18072748696e86c125"
         }
       ]
     }

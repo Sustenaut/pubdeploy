@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "pubdeploy access-remove: Remove person through the auth.access need (access-converge.py --remove), reached as the fulfil is"
-}
