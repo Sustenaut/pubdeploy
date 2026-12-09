@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.17.1 is released as v0.17.1 from commit cb87599bcace65ad9c7d9c18072748696e86c125.",
+      "content": "pubdeploy 0.17.2 is released as v0.17.2 from commit 8a7005aa4636028903cae30d979e2eaf98773705.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.17.1",
+            "0.17.2",
             "pubdeploy --version",
-            "pubdeploy 0.17.1",
-            "v0.17.1",
-            "cb87599bcace65ad9c7d9c18072748696e86c125"
+            "pubdeploy 0.17.2",
+            "v0.17.2",
+            "8a7005aa4636028903cae30d979e2eaf98773705"
           ]
         ]
       },
-      "scope": "the published release v0.17.1 of pubdeploy",
+      "scope": "the published release v0.17.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "cb87599bcace65ad9c7d9c18072748696e86c125"
+          "revision": "8a7005aa4636028903cae30d979e2eaf98773705"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.17.1 was released on 2026-12-09 from commit cb87599bcace65ad9c7d9c18072748696e86c125 with these changes.",
+      "content": "pubdeploy 0.17.2 was released on 2026-12-09 from commit 8a7005aa4636028903cae30d979e2eaf98773705 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "added",
-            "pubdeploy access-remove: Remove person through the auth.access need (access-converge.py --remove), reached as the fulfil is"
+            "pubdeploy executor runs a run's operation (access-remove: Remove person) through its need, in place of the fulfil walk; an operation it does not know walks nothing and exits 3"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.1 of pubdeploy",
+      "scope": "the published release v0.17.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "cb87599bcace65ad9c7d9c18072748696e86c125"
+          "revision": "8a7005aa4636028903cae30d979e2eaf98773705"
         }
       ]
     }
