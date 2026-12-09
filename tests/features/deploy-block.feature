@@ -228,3 +228,14 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
     When I run pubdeploy "check"
     Then the exit code is 2
     And stderr mentions "pubdeploy: deploy: pubrules.json has no deploy block"
+
+  Scenario: access-remove needs an auth.access need in the deploy block
+    When I run pubdeploy "access-remove" "anna@example.org" "--by" "owner@example.eu"
+    Then the exit code is 2
+    And stderr mentions "pubdeploy: access-remove: the deploy block has no auth.access need"
+
+  Scenario: access-remove without a deploy block
+    Given the deploy block is absent
+    When I run pubdeploy "access-remove" "anna@example.org"
+    Then the exit code is 2
+    And stderr mentions "pubdeploy: deploy: pubrules.json has no deploy block"

@@ -379,6 +379,39 @@ def unit_block(config: dict[str, Any], unit: str | None) -> dict[str, Any]:
     return block_of(block, unit) if unit and isinstance(block, dict) and "namespace" in block else block
 
 
+def run_access_remove(root: Path, address: str, by: str | None, need_id: str | None,
+                      server: str | None) -> int:
+    """`pubdeploy access-remove`: Remove person through the block's auth.access need, reached
+    as its fulfil is (the admin channel, or on the plane its cluster_admin). Prints what was
+    done, a line each; exit 1 when it was not done, 2 when there is no such need."""
+    from .config import read_config  # noqa: PLC0415
+    from .registry import load as registry  # noqa: PLC0415
+    from .units import names  # noqa: PLC0415
+    config = read_config(root)
+    if BLOCK not in config:
+        print(f"pubdeploy: {BLOCK}: pubrules.json has no deploy block", file=sys.stderr)
+        return 2
+    loaded = registry()
+    found = []
+    for unit in names(config[BLOCK]) if "namespace" in config[BLOCK] else [None]:
+        ctx = context(root, config, False, server=server, unit=unit)
+        plan = load(root, config, ctx, types=loaded.types, unit=unit)
+        found += [(n, ctx) for n in plan.needs.values()
+                  if n.type == "auth.access" and need_id in (None, n.id)]
+    if len(found) != 1:
+        said = "no auth.access need" if not found else "several auth.access needs: name one with --need"
+        print(f"pubdeploy: access-remove: the deploy block has {said}", file=sys.stderr)
+        return 2
+    need, ctx = found[0]
+    result = loaded.types["auth.access"].remove(need, ctx, address, by or os.environ.get("PUBRULES_WALK_BY", ""))
+    for line in result.details:
+        print(line)
+    print(f"{need.id}: {result.state}: {result.summary}", file=sys.stdout if result.state == "ready" else sys.stderr)
+    if result.fix:
+        print(f"fix: {result.fix}", file=sys.stderr)
+    return 0 if result.state == "ready" else 1
+
+
 def off_cluster_unit(unit: str | None, units: list) -> str | None:
     """An off-cluster block's one unit has no name: its journal says "" and the engine passes
     `--unit ""` (its walks, a live run's machine, a Job's executor), which names that unit."""

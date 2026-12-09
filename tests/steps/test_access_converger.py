@@ -262,6 +262,11 @@ def context(org, root: Path) -> Context:
             if org["status"] is not None:
                 return Ran(org["status"][0], "", org["status"][1])
             return Ran(0, json.dumps(live(org)))
+        if "--remove" in args:
+            who = args[args.index("--remove") + 1]
+            if who == args[args.index("--by") + 1]:
+                return Ran(1, "", "refused: nobody removes themselves")
+            return Ran(0, f"took {who} out of the set data\nswitched {who} off and stamped it removed\n")
         if org["apply_fails"]:
             return Ran(1, "put anna@example.org in the set data\n", "refused: no")
         plan = json.loads(json.loads(stdin.split(b"\n", 1)[0].decode().split("loads(", 1)[1].rsplit(")", 1)[0]))
@@ -463,3 +468,22 @@ def no_secret_argv(org):
     for args, _ in org["server"]:
         joined = " ".join(args[3:])
         assert "AUTH_ACCESS_READER_SECRET=" not in joined and "CLIENT_SECRET=" not in joined, args
+
+
+@when(parsers.parse('"{by}" removes "{address}" through the auth.access need'))
+def removes(org, world, by, address):
+    org["result"] = Access().remove(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root),
+                                    address, by)
+
+
+@then(parsers.parse('the script ran with "{args}", nothing on its standard input but the script'))
+def ran_remove(org, args):
+    (ran, stdin), = org["server"]
+    assert " ".join(ran).endswith(args), ran
+    assert stdin.endswith((b"# the script\n", b"# the script from GitHub\n")), stdin[-60:]
+    assert not stdin.startswith(b"PLAN"), stdin[:60]
+
+
+@then("nothing ran")
+def nothing_ran(org):
+    assert org["server"] == [], org["server"]
