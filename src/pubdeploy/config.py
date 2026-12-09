@@ -1,8 +1,8 @@
 """What pubdeploy reads of a repository's pubrules.json beside the deploy
 block: the file itself, whose owner's pubdeploy a workflow calls, and the
-`github_app` and `secrets` blocks, which imply the github.* needs. pubrules
-validates those blocks in `pubrules sync`; this is the same reading, kept here
-so pubdeploy imports nothing of pubrules's."""
+`bitwarden` block's `github_app` and `to_github`, which imply the github.*
+needs. pubsec owns that block and pubrules validates it in `pubrules sync`;
+this is the same reading, kept here so pubdeploy imports nothing of either."""
 
 from __future__ import annotations
 
@@ -69,9 +69,12 @@ def release_commit() -> str | None:
     return given
 
 
-# The github_app and secrets blocks: after pubrules's secrets_config (plan, config_problems).
+# pubsec's bitwarden block (pubsec's config.py), and its github_app and
+# to_github: after pubsec's app_secrets (plan, config_problems).
+BITWARDEN = "bitwarden"
+BITWARDEN_VERSION = 1
 APP = "github_app"
-OTHERS = "secrets"
+OTHERS = "to_github"
 KINDS = {"secret", "variable"}
 SLOTS = {"id": "variable", "installation_id": "variable", "key": "secret", "client_id": "variable"}
 OPTIONAL = {"client_id"}
@@ -103,9 +106,19 @@ def _entry_sound(entry: Any) -> bool:
                                                 and bool(ENVIRONMENT.fullmatch(entry["environment"])))))
 
 
+def bitwarden(config: dict[str, Any]) -> dict[str, Any]:
+    """pubrules.json's bitwarden block; {} when it has none, or none of the
+    version this pubdeploy reads: pubsec and pubrules say what is wrong."""
+    block = config.get(BITWARDEN)
+    if not isinstance(block, dict) or block.get("version") != BITWARDEN_VERSION:
+        return {}
+    return block
+
+
 def secrets_sound(config: dict[str, Any]) -> bool:
-    """Whether both blocks read as `pubrules sync` takes them, no name used twice.
-    pubrules says what is wrong with them; an unsound block implies no need."""
+    """Whether a bitwarden block's github_app and to_github read as `pubrules sync`
+    takes them, no name used twice. pubrules says what is wrong with them; an
+    unsound one implies no need."""
     if APP in config:
         block = config[APP]
         apps = block if isinstance(block, list) else [block]
@@ -119,7 +132,8 @@ def secrets_sound(config: dict[str, Any]) -> bool:
 
 
 def plan(config: dict[str, Any]) -> list[dict[str, Any]]:
-    """Everything the two blocks name: from, to, kind, and which app slot, if any."""
+    """Everything a bitwarden block's github_app and to_github name: from, to, kind,
+    and which app slot, if any."""
     block = config.get(APP, [])
     apps = block if isinstance(block, list) else [block]
     out = [{"from": app[slot]["from"], "to": app[slot]["to"], "kind": kind, "check": slot}

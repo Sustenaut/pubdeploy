@@ -1,11 +1,14 @@
 {
   "kind": "service",
   "ci": {},
-  "secrets": [
-    {"from": "example-token", "to": "EXAMPLE_TOKEN", "kind": "secret"},
-    {"from": "example-user", "to": "EXAMPLE_USER", "kind": "variable"},
-    {"from": "example-deploy-key", "to": "SUSTENAUT_DEPLOY_SSH_KEY", "kind": "secret", "environment": "server"}
-  ],
+  "bitwarden": {
+    "version": 1,
+    "to_github": [
+      {"from": "example-token", "to": "EXAMPLE_TOKEN", "kind": "secret"},
+      {"from": "example-user", "to": "EXAMPLE_USER", "kind": "variable"},
+      {"from": "example-deploy-key", "to": "SUSTENAUT_DEPLOY_SSH_KEY", "kind": "secret", "environment": "server"}
+    ]
+  },
   "variables": {"names": ["EXAMPLE_SETTING"], "deploy": "deploy.yml"},
   "deploy": {
     "namespace": "example",

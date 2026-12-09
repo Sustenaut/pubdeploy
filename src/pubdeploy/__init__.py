@@ -8,8 +8,9 @@ what a service needs before it deploys, whether it has it, and making it.
 
 pubrules.json's `deploy` block names the namespace, and maybe the host, the
 deploy workflow, the gate variable, the overlay and needs nothing implies.
-The block, the secrets, github_app and variables blocks, and the Secrets the
-rendered overlay reads imply the rest (implied.py). `check` walks every need
+The block, the bitwarden block's to_github and github_app, the variables
+block, and the Secrets the rendered overlay reads imply the rest
+(implied.py). `check` walks every need
 in order (order.py, walk.py) and prints its state: ready, missing, drift,
 blocked or unknown. It reads, and changes nothing. `--offline` checks only
 what needs no network: the rendered manifests against the needs, the

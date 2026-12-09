@@ -1,7 +1,7 @@
 Feature: The needs a deploy block implies, and the order they are walked in
   Beside the needs it lists, a deploy block implies others: from its
-  namespace, host and gate, from the secrets, github_app and variables
-  blocks, from each need's secret, and from the Secrets the rendered
+  namespace, host and gate, from the bitwarden block's to_github and
+  github_app, from the variables block, from each need's secret, and from the Secrets the rendered
   manifests read. They are walked each after the needs it waits for, by
   rules pubrules has and by each need's after, ties broken by id, so the
   order is the same on every run.
@@ -24,10 +24,10 @@ Feature: The needs a deploy block implies, and the order they are walked in
       | k8s.secrets-declared:example                  | namespace                                              |
       | dns.site:example.example.eu                   | host                                                   |
       | github.gate:example                           | gate                                                   |
-      | github.secret:EXAMPLE_TOKEN                   | secrets                                                |
-      | github.variable:EXAMPLE_USER                  | secrets                                                |
-      | github.secret:server/SUSTENAUT_DEPLOY_SSH_KEY | secrets                                                |
-      | github.deploy-settings:example                | secrets                                                |
+      | github.secret:EXAMPLE_TOKEN                   | to_github                                              |
+      | github.variable:EXAMPLE_USER                  | to_github                                              |
+      | github.secret:server/SUSTENAUT_DEPLOY_SSH_KEY | to_github                                              |
+      | github.deploy-settings:example                | to_github                                              |
       | github.variable:EXAMPLE_SETTING               | variables                                              |
       | k8s.secret:example-page-secrets               | secret of bitwarden.generated:example-cookie-secret, manifests |
       | k8s.secret:example-files                      | secret of bitwarden.secret:example-files-token, manifests      |
@@ -88,7 +88,7 @@ Feature: The needs a deploy block implies, and the order they are walked in
     And the plan has no "service.health:example"
 
   Scenario: A GitHub App's slots are needs of their own
-    Given pubrules.json's github_app block names the app "example-app"
+    Given pubrules.json's bitwarden block names the app "example-app"
     When I load the plan
     Then its needs include
       | id                                     | implied by |
@@ -97,7 +97,7 @@ Feature: The needs a deploy block implies, and the order they are walked in
       | github.secret:EXAMPLE_APP_KEY          | github_app |
 
   Scenario: An app's client id, when it names one, is a need of its own
-    Given pubrules.json's github_app block names the app "example-app" and its client id
+    Given pubrules.json's bitwarden block names the app "example-app" and its client id
     When I load the plan
     Then its needs include
       | id                                     | implied by |
@@ -105,10 +105,22 @@ Feature: The needs a deploy block implies, and the order they are walked in
       | github.variable:EXAMPLE_APP_CLIENT_ID  | github_app |
       | github.secret:EXAMPLE_APP_KEY          | github_app |
 
-  Scenario: Without a server's setting in the secrets block, there is no deploy-settings need
-    Given the secrets block sends only "EXAMPLE_TOKEN"
+  Scenario: Without a server's setting in to_github, there is no deploy-settings need
+    Given the bitwarden block's to_github sends only "EXAMPLE_TOKEN"
     When I load the plan
     Then the plan has no "github.deploy-settings:example"
+
+  Scenario Outline: What is outside a bitwarden block of version 1 implies no GitHub need
+    Given pubrules.json's bitwarden block is <bitwarden>
+    And pubrules.json's secrets block is [{"from": "example-token", "to": "EXAMPLE_TOKEN", "kind": "secret"}]
+    When I load the plan
+    Then the plan has no "github.secret:EXAMPLE_TOKEN"
+    And the plan has no "github.deploy-settings:example"
+
+    Examples:
+      | bitwarden                                                                                          |
+      | absent                                                                                             |
+      | {"version": 2, "to_github": [{"from": "example-token", "to": "EXAMPLE_TOKEN", "kind": "secret"}]} |
 
   Scenario: --namespace names the singletons and the k8s needs by another namespace
     When I load the plan for the namespace "example-two"

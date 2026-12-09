@@ -398,9 +398,9 @@ class DeploySettings(Base):
         if result is not None:
             return result
         if missing:
-            named = {e.get("to") for e in ctx.config.get("secrets", [])}
+            named = {e.get("to") for e in ctx.config.get("bitwarden", {}).get("to_github", [])}
             return Result("missing", f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not set in "
-                                     f"{ctx.slug}", fix="name them in the secrets block",
+                                     f"{ctx.slug}", fix="name them in the bitwarden block's to_github",
                           fixable=all(m in named for m in missing))
         return Result("ready", f"the deploy settings are set in {ctx.slug}")
 
@@ -408,10 +408,10 @@ class DeploySettings(Base):
         missing, result = self.missing(need, ctx)
         if result is not None:
             return Result("missing", result.summary, fix=result.fix)
-        sent = {e.get("to"): e for e in ctx.config.get("secrets", [])}
+        sent = {e.get("to"): e for e in ctx.config.get("bitwarden", {}).get("to_github", [])}
         for name in missing:
             if (entry := sent.get(name)) is None:
-                return Result("missing", f"the secrets block does not name {name}", fix="name it there")
+                return Result("missing", f"the bitwarden block's to_github does not name {name}", fix="name it there")
             if (made := send(ctx, entry["kind"], name, entry["from"], entry.get("environment"))).state != "ready":
                 return made
         return Result("ready", f"set {', '.join(missing) or 'nothing'} from Bitwarden")
