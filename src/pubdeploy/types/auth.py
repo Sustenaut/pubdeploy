@@ -471,8 +471,8 @@ class Access(Base):
         """After Remove person: the record of what was last applied, without `address` in any
         set, recorded at the same commit. Else a later Fulfil would see them, once in config and
         switched on again (Put back), as applied before and gone from Keycloak: narrowing drift,
-        reported only, never joined. The line to show, starting "not amended" when the record
-        still names them; None when it never did."""
+        reported only, never joined. The line to show, first (the engine reads "not amended" in a
+        run's need result, which the executor cuts at 600 characters); None when it never named them."""
         from . import GITHUB_FAILED  # noqa: PLC0415
         deployment, payload, problem = self.newest(ctx)
         if problem is not None:
@@ -652,7 +652,7 @@ class Access(Base):
             return result
         forgot = self.forget(address, ctx) if action == "remove" else None
         return Result("ready", done_said.format(a=address, r=realm),
-                      details=[*done, f"access-converge.py from {where}", *([forgot] if forgot else [])])
+                      details=[*([forgot] if forgot else []), *done, f"access-converge.py from {where}"])
 
     def fulfil(self, need: Need, ctx: Context) -> Result:
         reached: dict[str, Any] = {}
