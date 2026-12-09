@@ -145,7 +145,7 @@ class World:
 
     def spawn(self, argv, cwd, env):
         name = argv[argv.index("--need") + 1]
-        if "access-remove" in argv:
+        if any(a.startswith("access-") for a in argv):
             return Operated(self, name, argv, env)
         return Proc(self, name, "--fulfil" in argv, argv, env)
 
@@ -213,6 +213,12 @@ def continue_and_other(world, c, o):
 def removes(world, address, by, a):
     world.add(a)
     world.operation = {"kind": "access-remove", "need": a, "address": address, "by": by}
+
+
+@given(parsers.parse('a running run that {does} {address} by {by} through the need "{a}", as "{kind}"'))
+def person_operation(world, does, address, by, a, kind):
+    world.add(a)
+    world.operation = {"kind": kind, "need": a, "address": address, "by": by}
 
 
 @given(parsers.parse('a running run with the need "{a}" and the operation "{kind}"'))

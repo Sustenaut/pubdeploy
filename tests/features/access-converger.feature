@@ -308,6 +308,37 @@ Feature: The access converger: the org's access config applied to a realm's clie
     And its summary says "owner@example.eu could not be removed"
     And its fix says "nobody removes themselves"
 
+  Scenario: Put back runs access-converge.py --restore for the need's client
+    When "owner@example.eu" puts back "Anna@Example.com" through the auth.access need
+    Then its state is "ready"
+    And its summary says "put anna@example.com back in the realm team: switched on, unstamped and invited"
+    And its details hold "sent anna@example.com a new invitation"
+    And the script ran with "--restore anna@example.com --by owner@example.eu --realm team --client example.eu", nothing on its standard input but the script
+
+  Scenario: What the script refuses fails Put back, with its reason and the hand step
+    When "owner@example.eu" puts back "anna@example.org" through the auth.access need
+    Then its state is "missing"
+    And its summary says "anna@example.org could not be put back in the realm team"
+    And its fix says "was not removed by Remove person"
+    And its fix says "delete its removed stamp attribute"
+
+  Scenario: Resend invitation runs access-converge.py --resend for the need's client
+    When "owner@example.eu" resends "anna@example.org"'s invitation through the auth.access need
+    Then its state is "ready"
+    And its summary says "sent anna@example.org the invitation again"
+    And the script ran with "--resend anna@example.org --by owner@example.eu --realm team --client example.eu", nothing on its standard input but the script
+
+  Scenario Outline: Put back and Resend need two addresses, and run nothing without them
+    When "<by>" <does> "<address>"<what> through the auth.access need
+    Then its state is "blocked"
+    And its summary says "<name> needs the address and who asked"
+    And nothing ran
+
+    Examples:
+      | by               | does      | address          | what            | name              |
+      | owner@example.eu | puts back | not an address   |                 | Put back          |
+      | -                | resends   | anna@example.org | 's invitation   | Resend invitation |
+
   Scenario Outline: Remove person needs two addresses, and runs nothing without them
     When "<by>" removes "<address>" through the auth.access need
     Then its state is "blocked"

@@ -1,0 +1,1 @@
+{"category": "added", "change": "pubdeploy access-restore (Put back) and access-resend (Resend invitation), through the auth.access need as access-remove is, and the executor operation kinds access-restore and access-resend, so the convergence engine can run them as live runs."}

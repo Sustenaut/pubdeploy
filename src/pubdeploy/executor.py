@@ -28,7 +28,8 @@ says it ready when it is there, blocked when it is missing, and makes nothing.
 
 A run may carry one operation (`operation`: its `kind`, the `need` it acts through, and
 its own params): a step the need's type takes that is not a fulfil, such as auth.access's
-Remove person (`access-remove`: `address`; who asked is PUBRULES_WALK_BY, the run's approver). Its need moves as a fulfil's does
+Remove person, Put back and Resend invitation (`access-remove`, `access-restore`,
+`access-resend`: `address`; who asked is PUBRULES_WALK_BY, the run's approver). Its need moves as a fulfil's does
 (checking, found, fulfilling, checking, ready), but the operation's command runs in place of
 the fulfil walk and decides: exit 0 ready, 1 failed, 2 blocked, each with what it printed.
 An operation this pubdeploy does not know, or one naming a need the run does not have, walks
@@ -68,6 +69,8 @@ TRIES = 5  # an engine call's attempts, each after a longer wait, when the engin
 OPERATIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
     # Who asked is the run's approver, PUBRULES_WALK_BY in the Job's environment, never the view's.
     "access-remove": lambda op: ["access-remove", str(op["address"]), "--need", str(op["need"])],
+    "access-restore": lambda op: ["access-restore", str(op["address"]), "--need", str(op["need"])],
+    "access-resend": lambda op: ["access-resend", str(op["address"]), "--need", str(op["need"])],
 }
 KNOWN = {"ready": "ready", "missing": "found", "drift": "found", "blocked": "blocked", "unknown": "unknown"}
 

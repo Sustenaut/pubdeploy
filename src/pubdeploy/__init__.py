@@ -379,11 +379,12 @@ def unit_block(config: dict[str, Any], unit: str | None) -> dict[str, Any]:
     return block_of(block, unit) if unit and isinstance(block, dict) and "namespace" in block else block
 
 
-def run_access_remove(root: Path, address: str, by: str | None, need_id: str | None,
+def run_access_person(root: Path, action: str, address: str, by: str | None, need_id: str | None,
                       server: str | None) -> int:
-    """`pubdeploy access-remove`: Remove person through the block's auth.access need, reached
-    as its fulfil is (the admin channel, or on the plane its cluster_admin). Prints what was
-    done, a line each; exit 1 when it was not done, 2 when there is no such need."""
+    """`pubdeploy access-remove|access-restore|access-resend`: one person's action (Remove
+    person, Put back, Resend invitation) through the block's auth.access need, reached as its
+    fulfil is (the admin channel, or on the plane its cluster_admin). Prints what was done, a
+    line each; exit 1 when it was not done, 2 when there is no such need."""
     from .config import read_config  # noqa: PLC0415
     from .registry import load as registry  # noqa: PLC0415
     from .units import names  # noqa: PLC0415
@@ -400,10 +401,11 @@ def run_access_remove(root: Path, address: str, by: str | None, need_id: str | N
                   if n.type == "auth.access" and need_id in (None, n.id)]
     if len(found) != 1:
         said = "no auth.access need" if not found else "several auth.access needs: name one with --need"
-        print(f"pubdeploy: access-remove: the deploy block has {said}", file=sys.stderr)
+        print(f"pubdeploy: access-{action}: the deploy block has {said}", file=sys.stderr)
         return 2
     need, ctx = found[0]
-    result = loaded.types["auth.access"].remove(need, ctx, address, by or os.environ.get("PUBRULES_WALK_BY", ""))
+    result = loaded.types["auth.access"].person(need, ctx, action, address,
+                                                by or os.environ.get("PUBRULES_WALK_BY", ""))
     for line in result.details:
         print(line)
     print(f"{need.id}: {result.state}: {result.summary}", file=sys.stdout if result.state == "ready" else sys.stderr)
