@@ -171,3 +171,37 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
       | {"schema": "deploy-journal/2", "needs": [{"id": "b", "state": "ready"}]}                      | failed | the walk's journal does not name the need |
       | [{"schema": "deploy-journal/2", "needs": [{"id": "a", "state": "odd", "summary": "hm"}]}]    | failed | odd: hm                                   |
       | not json                                                                                     | failed | the walk printed no journal (exit 1)      |
+
+  Scenario: A run's operation runs its command where the fulfil would walk
+    Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
+    And its command exits 0, printing "anna@example.org: switched off and stamped" and ""
+    When the executor walks the run
+    Then it exits 0
+    And "auth.access:team" moved waiting, checking, found, fulfilling, checking, ready
+    And the command run was "access-remove anna@example.org --by owner@example.eu --need auth.access:team"
+    And no walk was given --fulfil
+
+  Scenario Outline: An operation's command that does not end done says why
+    Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
+    And its command exits <code>, printing "" and "<err>"
+    When the executor walks the run
+    Then "auth.access:team" ended "<state>", saying "<err>"
+
+    Examples:
+      | code | state   | err                                                          |
+      | 1    | failed  | auth.access:team: missing: owner@example.eu controls nothing |
+      | 2    | blocked | pubdeploy: access-remove: the deploy block has no auth.access need |
+
+  Scenario: An operation's command that prints nothing says its exit
+    Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
+    And its command exits 1, printing "" and ""
+    When the executor walks the run
+    Then "auth.access:team" ended "failed", saying "exit 1"
+    And the event that failed it is not ok
+
+  Scenario: An operation this pubdeploy does not know is never walked as a fulfil
+    Given a running run with the need "a" and the operation "rename-person"
+    When the executor walks the run
+    Then it exits 3
+    And "a" ended "failed", saying "does not know the operation 'rename-person'"
+    And "a" was never walked

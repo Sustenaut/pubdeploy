@@ -26,6 +26,14 @@ unless a person cancels it. A need after one that failed, was blocked or
 stopped is blocked. One after a need that could not be judged (unknown) is walked: its walk
 says it ready when it is there, blocked when it is missing, and makes nothing.
 
+A run may carry one operation (`operation`: its `kind`, the `need` it acts through, and
+its own params): a step the need's type takes that is not a fulfil, such as auth.access's
+Remove person (`access-remove`: `address`, `by`). Its need moves as a fulfil's does
+(checking, found, fulfilling, checking, ready), but the operation's command runs in place of
+the fulfil walk and decides: exit 0 ready, 1 failed, 2 blocked, each with what it printed.
+An operation this pubdeploy does not know fails every need and exits 3, so an older executor
+never walks one as a fulfil.
+
 It exits 0 once every need is final, 3 when the engine refused it (its token, or an event
 the run's machine does not take), and 1 when the engine could not be reached. Every exit
 first posts a last event naming it (`executor_exit`).
@@ -55,6 +63,10 @@ GRACE = 60.0  # what a need's walk may run past its budget before it is ended
 POLL = 5.0  # how often the run is read again, for a Stop and the cancels
 SLICE = 0.2  # how often a walk is looked at, for its deadline
 TRIES = 5  # an engine call's attempts, each after a longer wait, when the engine does not answer
+# The operations a run may carry: each its command, from the operation's params.
+OPERATIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
+    "access-remove": lambda op: ["access-remove", str(op["address"]), "--by", str(op["by"]), "--need", str(op["need"])],
+}
 KNOWN = {"ready": "ready", "missing": "found", "drift": "found", "blocked": "blocked", "unknown": "unknown"}
 
 
@@ -214,6 +226,7 @@ class Executor:
         self.failure: BaseException | None = None
         self.unit = ""
         self.parallel = 4
+        self.operation: dict[str, Any] = {}
 
     # --- The engine
 
@@ -250,6 +263,13 @@ class Executor:
             self.stopping, self.cancelled = bool(view.get("stopping")), {str(n) for n in view.get("cancelled") or []}
             if view.get("state") != "running":
                 raise Refused(f"the run is {view.get('state')}, not running")
+            self.operation = view.get("operation") or {}
+            if self.operation and self.operation.get("kind") not in OPERATIONS:
+                said = f"this pubdeploy does not know the operation {self.operation.get('kind')!r}"
+                for need in self.needs.values():
+                    if not need.ended:
+                        self._post(need, "failed", said, ok=False)
+                return self._exit(3, said)
             self._layers()
             if self.failure is not None:
                 raise self.failure
@@ -302,22 +322,25 @@ class Executor:
                 self.lock.wait(self.slice)
 
     def _need(self, need: Need) -> None:
+        if self.operation and self.operation.get("need") == need.name:
+            self._guarded(need, self._operate)
+            return
+        self._guarded(need, self._check_and_fulfil)
+
+    def _operate(self, need: Need) -> None:
+        """The run's operation, through its need: found, then its command where a fulfil would walk."""
+        self._post(need, "checking")
+        self._post(need, "found", f"{self.operation['kind']}: {self.operation.get('address', '')}".strip(": "))
+        self._post(need, "fulfilling")  # a Stop from here: _walk stops it before the command starts
+        argv = [sys.executable, "-m", "pubdeploy.cli", *OPERATIONS[self.operation["kind"]](self.operation)]
+        state, said = self._walk(need, fulfil=True, argv=argv, judge=operated)
+        if state == "ready":
+            self._post(need, "checking", said)
+        self._post(need, state, said, ok=False if state == "failed" else None)
+
+    def _guarded(self, need: Need, step: Callable[[Need], None]) -> None:
         try:
-            self._post(need, "checking")
-            state, said = self._walk(need, fulfil=False)
-            if state == "found" and need.fulfils:
-                self._post(need, "found", said)
-                if self.stopping and need.stop != "continue":  # a Stop between its check and its fulfil
-                    self._post(need, "stopped", "stopped before its fulfil")
-                    return
-                self._post(need, "fulfilling")  # continue ignores a Stop; only its cancel ends it
-                state, said = self._walk(need, fulfil=True)
-                if state == "found":  # the fulfil ran and left it as it was
-                    self._post(need, "failed", f"still found after its fulfil: {said}", ok=False)
-                    return
-                if state not in ("failed", "stopped"):
-                    self._post(need, "checking", said)
-            self._post(need, state, said)
+            step(need)
         except (Refused, Unreachable) as e:
             with self.lock:
                 self.failure = self.failure or e
@@ -331,14 +354,33 @@ class Executor:
                     self.failure = self.failure or e2
                     self.lock.notify_all()
 
-    def _walk(self, need: Need, fulfil: bool) -> tuple[str, str]:
+    def _check_and_fulfil(self, need: Need) -> None:
+        self._post(need, "checking")
+        state, said = self._walk(need, fulfil=False)
+        if state == "found" and need.fulfils:
+            self._post(need, "found", said)
+            if self.stopping and need.stop != "continue":  # a Stop between its check and its fulfil
+                self._post(need, "stopped", "stopped before its fulfil")
+                return
+            self._post(need, "fulfilling")  # continue ignores a Stop; only its cancel ends it
+            state, said = self._walk(need, fulfil=True)
+            if state == "found":  # the fulfil ran and left it as it was
+                self._post(need, "failed", f"still found after its fulfil: {said}", ok=False)
+                return
+            if state not in ("failed", "stopped"):
+                self._post(need, "checking", said)
+        self._post(need, state, said)
+
+    def _walk(self, need: Need, fulfil: bool, argv: list[str] | None = None,
+              judge: Callable[[str, int, str, str], tuple[str, str]] | None = None) -> tuple[str, str]:
+        """One walk of the need, or the run's operation's command (`argv`, judged by `judge`)."""
         with self.lock:
             if need.name in self.cancelled:
                 return "stopped", "cancelled before its walk began"
             if self.stopping and need.stop != "continue":
                 return "stopped", "stopped before its walk began"
             walking = self.walking[need.name] = Walking(
-                self.spawn(walk_argv(self.unit, need, fulfil, self.journal), self.root, self.env),
+                self.spawn(argv or walk_argv(self.unit, need, fulfil, self.journal), self.root, self.env),
                 self.clock() + need.seconds + self.grace)
         try:
             while True:
@@ -353,7 +395,7 @@ class Executor:
                 self.walking.pop(need.name, None)
         if walking.ended_by:
             return "stopped", f"{walking.ended_by}: its walk was ended"
-        return judged(need.name, *ended)
+        return (judge or judged)(need.name, *ended)
 
     def _end(self, name: str, cancel: bool = False) -> None:
         """A walking need's Stop, as its class says, or its cancel: under the lock."""
@@ -383,6 +425,14 @@ def judged(name: str, code: int, out: str, err: str) -> tuple[str, str]:
     details = [str(d) for d in (found[0].get("details") or [])[:3] if str(d).strip()]
     detail = " ".join(("; ".join(details) or str(found[0].get("summary") or "")).split())[:400]
     return KNOWN.get(state, "failed"), (detail if state in KNOWN else f"{state}: {detail}")
+
+
+def operated(name: str, code: int, out: str, err: str) -> tuple[str, str]:
+    """Where an operation's command leaves its need: exit 0 ready, 2 blocked, else failed, each
+    with the lines it printed (what it did, or why not and the fix)."""
+    lines = [line.strip() for line in (out + "\n" + err).splitlines() if line.strip()]
+    said = " ".join("; ".join(lines).split())[:600] or f"exit {code}"
+    return ("ready" if code == 0 else "blocked" if code == 2 else "failed"), said
 
 
 def main(engine_url: str, run_id: str, journal: str = "", root: Path | None = None) -> int:
