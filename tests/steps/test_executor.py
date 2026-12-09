@@ -50,6 +50,7 @@ class Engine:
         with self.lock:
             if "executor_exit" in event:
                 self.exits.append(event["executor_exit"])
+                w.said_exit.append(event.get("result", ""))
                 return {}
             name = event["need"]
             if self.refuse == (name, event["to"]):
@@ -129,6 +130,7 @@ class World:
         self.said: list[str] = []
         self.env: dict[str, str] = {}
         self.operation: dict = {}
+        self.said_exit: list[str] = []
         self.operated: tuple[int, str, str] = (0, "", "")
 
     def add(self, name: str, after=(), mode="fulfil", stop="signal"):
@@ -217,6 +219,21 @@ def removes(world, address, by, a):
 def unknown_operation(world, a, kind):
     world.add(a)
     world.operation = {"kind": kind, "need": a}
+
+
+@given(parsers.parse('the operation names the need "{a}"'))
+def operation_names(world, a):
+    world.operation["need"] = a
+
+
+@then(parsers.parse('its last event says "{said}"'))
+def last_event_says(world, said):
+    assert said in world.said_exit[-1], world.said_exit
+
+
+@then(parsers.parse('"{a}" never moved'))
+def never_moved(world, a):
+    assert world.moves(a) == ["waiting"]
 
 
 @given(parsers.re(r'its command exits (?P<code>\d+), printing "(?P<out>[^"]*)" and "(?P<err>[^"]*)"'))

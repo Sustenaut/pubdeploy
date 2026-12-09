@@ -178,7 +178,7 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     When the executor walks the run
     Then it exits 0
     And "auth.access:team" moved waiting, checking, found, fulfilling, checking, ready
-    And the command run was "access-remove anna@example.org --by owner@example.eu --need auth.access:team"
+    And the command run was "access-remove anna@example.org --need auth.access:team"
     And no walk was given --fulfil
 
   Scenario Outline: An operation's command that does not end done says why
@@ -203,5 +203,14 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     Given a running run with the need "a" and the operation "rename-person"
     When the executor walks the run
     Then it exits 3
-    And "a" ended "failed", saying "does not know the operation 'rename-person'"
+    And its last event says "does not know the operation 'rename-person': move the repository's pubdeploy pin"
     And "a" was never walked
+    And "a" never moved
+
+  Scenario: An operation naming a need the run does not have walks nothing
+    Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
+    And the operation names the need "auth.access:other"
+    When the executor walks the run
+    Then it exits 3
+    And its last event says "names the need 'auth.access:other', which the run does not have"
+    And "auth.access:team" was never walked

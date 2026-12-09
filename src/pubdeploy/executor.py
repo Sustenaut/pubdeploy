@@ -28,11 +28,12 @@ says it ready when it is there, blocked when it is missing, and makes nothing.
 
 A run may carry one operation (`operation`: its `kind`, the `need` it acts through, and
 its own params): a step the need's type takes that is not a fulfil, such as auth.access's
-Remove person (`access-remove`: `address`, `by`). Its need moves as a fulfil's does
+Remove person (`access-remove`: `address`; who asked is PUBRULES_WALK_BY, the run's approver). Its need moves as a fulfil's does
 (checking, found, fulfilling, checking, ready), but the operation's command runs in place of
 the fulfil walk and decides: exit 0 ready, 1 failed, 2 blocked, each with what it printed.
-An operation this pubdeploy does not know fails every need and exits 3, so an older executor
-never walks one as a fulfil.
+An operation this pubdeploy does not know, or one naming a need the run does not have, walks
+nothing and exits 3 (the engine's exit ends the needs), so an older executor never walks one
+as a fulfil.
 
 It exits 0 once every need is final, 3 when the engine refused it (its token, or an event
 the run's machine does not take), and 1 when the engine could not be reached. Every exit
@@ -65,7 +66,8 @@ SLICE = 0.2  # how often a walk is looked at, for its deadline
 TRIES = 5  # an engine call's attempts, each after a longer wait, when the engine does not answer
 # The operations a run may carry: each its command, from the operation's params.
 OPERATIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
-    "access-remove": lambda op: ["access-remove", str(op["address"]), "--by", str(op["by"]), "--need", str(op["need"])],
+    # Who asked is the run's approver, PUBRULES_WALK_BY in the Job's environment, never the view's.
+    "access-remove": lambda op: ["access-remove", str(op["address"]), "--need", str(op["need"])],
 }
 KNOWN = {"ready": "ready", "missing": "found", "drift": "found", "blocked": "blocked", "unknown": "unknown"}
 
@@ -265,11 +267,11 @@ class Executor:
                 raise Refused(f"the run is {view.get('state')}, not running")
             self.operation = view.get("operation") or {}
             if self.operation and self.operation.get("kind") not in OPERATIONS:
-                said = f"this pubdeploy does not know the operation {self.operation.get('kind')!r}"
-                for need in self.needs.values():
-                    if not need.ended:
-                        self._post(need, "failed", said, ok=False)
-                return self._exit(3, said)
+                return self._exit(3, f"this pubdeploy does not know the operation {self.operation.get('kind')!r}: "
+                                     "move the repository's pubdeploy pin to a release that does")
+            if self.operation and self.operation.get("need") not in self.needs:
+                return self._exit(3, f"the operation {self.operation.get('kind')!r} names the need "
+                                     f"{self.operation.get('need')!r}, which the run does not have")
             self._layers()
             if self.failure is not None:
                 raise self.failure
