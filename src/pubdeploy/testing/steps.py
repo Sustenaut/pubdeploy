@@ -1001,6 +1001,18 @@ def no_tenant(world, name):
     tenants(world, world.tenants)
 
 
+@given(parsers.parse('the storage\'s tenant "{name}" says it is public'))
+def says_public(world, name):
+    world.tenants[name]["private"] = False
+    tenants(world, world.tenants)
+
+
+@given(parsers.parse('the storage\'s tenant "{name}" does not say whether it is private'))
+def says_nothing(world, name):
+    del world.tenants[name]["private"]
+    tenants(world, world.tenants)
+
+
 @given(parsers.parse('the storage\'s tenant "{name}" lets nothing read'))
 def no_readers(world, name):
     world.tenants[name]["read"] = []

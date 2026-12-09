@@ -155,6 +155,18 @@ Feature: The need types phase 2 adds: a sign-in client, a storage tenant, a vari
     When I run pubdeploy "walk"
     Then "storage.tenant:example" is drift, "tenant example in example-org/storage does not let k8s:example/app read"
 
+  Scenario: A tenant the need says is private, and tenants.json says is public, is drift
+    Given the service is a private tenant of the storage
+    And the storage's tenant "example" says it is public
+    When I run pubdeploy "walk"
+    Then "storage.tenant:example" is drift, "tenant example in example-org/storage is public, and the need says private"
+
+  Scenario: A tenant that does not say whether it is private is private, as storage reads it
+    Given the service is a private tenant of the storage
+    And the storage's tenant "example" does not say whether it is private
+    When I run pubdeploy "walk"
+    Then "storage.tenant:example" is ready, "tenant example is in example-org/storage's tenants.json, and storage answers 401 for it"
+
   Scenario: A tenant declared but not deployed is drift
     Given the service is a private tenant of the storage
     And "https://files.example.eu/example/list?prefix=f/" answers 404

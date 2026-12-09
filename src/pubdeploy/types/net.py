@@ -184,7 +184,8 @@ TENANTS = "tenants.json"
 
 class Tenant(Base):
     """A tenant of the storage service: declared in its repository's
-    tenants.json with the principals given, and deployed."""
+    tenants.json with the principals given and, where the need says, as
+    private or public (a tenant without the flag is private), and deployed."""
     type = "storage.tenant"
     grade = "propose"
     budget = 4.0
@@ -213,6 +214,12 @@ class Tenant(Base):
             if lacking:
                 return Result("drift", f"tenant {name} in {repo} does not let {lacking[0]} {key}",
                               fix=self.proposal(need), details=[f"{key}: {p} is not listed" for p in lacking])
+        # A tenant that does not say otherwise is private (storage's own default).
+        declared = given.get("private") is not False
+        if "private" in need.params and need.params["private"] is not declared:
+            return Result("drift", f"tenant {name} in {repo} is {'private' if declared else 'public'}, "
+                                   f"and the need says {'private' if need.params['private'] else 'public'}",
+                          fix=self.proposal(need))
         url = f"{need.params['url'].rstrip('/')}/{name}/list?prefix=f/"
         status, _seconds, why = ask(ctx, url, TIMEOUT)
         if status is None:
@@ -220,7 +227,7 @@ class Tenant(Base):
         if status == 404:
             return Result("drift", f"tenant {name} is declared but not deployed yet",
                           fix=f"apply {repo}'s deploy, which deploys its {TENANTS}")
-        private = need.params.get("private", given.get("private") is True)
+        private = need.params.get("private", declared)
         if (private and status in (401, 403)) or (not private and 200 <= status < 300):
             return Result("ready", f"tenant {name} is in {repo}'s {TENANTS}, and storage answers {status} for it")
         return Result("drift", f"storage answers {status} for {'private ' * bool(private)}tenant {name}",
