@@ -185,9 +185,12 @@ TENANTS = "tenants.json"
 class Tenant(Base):
     """A tenant of the storage service: declared in its repository's
     tenants.json with the principals given and, where the need says, as
-    private or public (a tenant without the flag is private), and deployed."""
+    private or public (a tenant without the flag is private), and deployed.
+    It touches no cluster, so an off-cluster deploy block may hold it: a
+    repository that publishes records declares its two tenants so."""
     type = "storage.tenant"
     grade = "propose"
+    cluster = False
     budget = 4.0
     schema = schema({"storage": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$",
                                  "x-phrase": "must be the storage repository, OWNER/NAME"},
