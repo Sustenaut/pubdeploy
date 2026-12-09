@@ -471,7 +471,13 @@ run again for a Stop and for needs cancelled by name, and acts on each walking n
 stop class says. Each walk is a process of its own, so a Stop reaches one need's walk
 (terminate, or `SIGUSR1` to shorten it). It exits 0 once every need has ended, 3 when the
 engine refuses it and 1 when the engine cannot be reached, after posting its exit
-(`{"executor_exit": CODE}`).
+(`{"executor_exit": CODE}`). A run may carry one **operation** (`operation: {kind, need,
+...}`), a step of the need's type that is not a fulfil: today `access-remove` (`address`; who
+asked is `PUBRULES_WALK_BY`, the run's approver), auth.access's Remove person. Its need moves checking, found, fulfilling, and the
+operation's command (`pubdeploy access-remove ADDRESS --need NEED`) runs in place
+of the fulfil walk: exit 0 ready, 1 failed, 2 blocked, with what it printed. An operation
+this pubdeploy does not know, or one naming a need the run does not have, walks nothing and
+exits 3.
 
 **The Job's credentials** are the unit's namespace's Secret `pubdeploy-executor`, where
 there is one, each key a variable of the Job's environment (a private repository's

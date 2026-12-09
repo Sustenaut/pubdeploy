@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "pubdeploy executor runs a run's operation (access-remove: Remove person) through its need, in place of the fulfil walk; an operation it does not know walks nothing and exits 3"
+}

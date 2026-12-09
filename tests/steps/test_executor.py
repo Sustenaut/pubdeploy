@@ -42,13 +42,15 @@ class Engine:
                     "machine": {"states": {"running": {"states": {
                         n.replace(":", "_"): {"meta": {"need": n, "seconds": w.seconds.get(n, 60)}}
                         for n in w.needs}}}},
-                    "journal": [], "stopping": w.stopping, "cancelled": sorted(w.cancelled)}
+                    "journal": [], "stopping": w.stopping, "cancelled": sorted(w.cancelled),
+                    **({"operation": w.operation} if w.operation else {})}
 
     def post(self, event: dict) -> dict:
         w = self.world
         with self.lock:
             if "executor_exit" in event:
                 self.exits.append(event["executor_exit"])
+                w.said_exit.append(event.get("result", ""))
                 return {}
             name = event["need"]
             if self.refuse == (name, event["to"]):
@@ -98,6 +100,19 @@ class Proc:
         self.ended = self.ended or (0, journal(self.name, "unknown", "its budget ended"), "")
 
 
+class Operated(Proc):
+    """A stand-in operation's command: it ends at once with what the world says."""
+
+    def __init__(self, world, name, argv, env):
+        super().__init__(world, name, False, argv, env)
+        self.record["operation"] = True
+        self.ended = world.operated
+
+    def poll(self, timeout: float):
+        self.record["end"] = self.record["end"] or time.monotonic()
+        return self.ended
+
+
 class World:
     def __init__(self):
         self.needs: dict[str, dict] = {}
@@ -114,6 +129,9 @@ class World:
         self.code: int | None = None
         self.said: list[str] = []
         self.env: dict[str, str] = {}
+        self.operation: dict = {}
+        self.said_exit: list[str] = []
+        self.operated: tuple[int, str, str] = (0, "", "")
 
     def add(self, name: str, after=(), mode="fulfil", stop="signal"):
         self.needs[name] = {"mode": mode, "grade": "auto", "stop": stop, "after": list(after)}
@@ -127,6 +145,8 @@ class World:
 
     def spawn(self, argv, cwd, env):
         name = argv[argv.index("--need") + 1]
+        if "access-remove" in argv:
+            return Operated(self, name, argv, env)
         return Proc(self, name, "--fulfil" in argv, argv, env)
 
     def moves(self, name: str) -> list[str]:
@@ -187,6 +207,44 @@ def stop_classes(world, s, h, c, later, d):
 @given(parsers.parse('a running run with the needs "{c}" that continues, and "{o}"'))
 def continue_and_other(world, c, o):
     world.add(c, stop="continue"), world.add(o)
+
+
+@given(parsers.parse('a running run that removes {address} by {by} through the need "{a}"'))
+def removes(world, address, by, a):
+    world.add(a)
+    world.operation = {"kind": "access-remove", "need": a, "address": address, "by": by}
+
+
+@given(parsers.parse('a running run with the need "{a}" and the operation "{kind}"'))
+def unknown_operation(world, a, kind):
+    world.add(a)
+    world.operation = {"kind": kind, "need": a}
+
+
+@given(parsers.parse('the operation names the need "{a}"'))
+def operation_names(world, a):
+    world.operation["need"] = a
+
+
+@then(parsers.parse('its last event says "{said}"'))
+def last_event_says(world, said):
+    assert said in world.said_exit[-1], world.said_exit
+
+
+@then(parsers.parse('"{a}" never moved'))
+def never_moved(world, a):
+    assert world.moves(a) == ["waiting"]
+
+
+@given(parsers.re(r'its command exits (?P<code>\d+), printing "(?P<out>[^"]*)" and "(?P<err>[^"]*)"'))
+def command_exits(world, code, out, err):
+    world.operated = (int(code), out, err)
+
+
+@then(parsers.parse('the command run was "{argv}"'))
+def command_run(world, argv):
+    (record,) = [w for w in world.walks if w.get("operation")]
+    assert record["argv"][3:] == argv.split(), record["argv"]
 
 
 @given("every walk finds its need ready")
@@ -406,7 +464,7 @@ def ended(world, a, state):
 
 @then("the event that failed it is not ok")
 def not_ok(world):
-    assert world.last("a")["ok"] is False
+    assert world.last(next(iter(world.needs)))["ok"] is False
 
 
 @then(parsers.parse('"{c}" was never walked'))
