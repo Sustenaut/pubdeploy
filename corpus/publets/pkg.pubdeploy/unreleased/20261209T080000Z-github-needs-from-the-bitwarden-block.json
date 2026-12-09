@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The github.* needs come from pubrules.json's bitwarden block (version 1): its to_github (the old top-level secrets list) and github_app. A top-level secrets or github_app implies nothing; implied_by says to_github where it said secrets"
+}

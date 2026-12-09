@@ -264,8 +264,10 @@ Secret.
 The block and the other blocks imply the rest, so they are not written
 twice: the namespace a `k8s.namespace`, a `deploy.rollout` and a
 `k8s.secrets-declared`, the host a `dns.site` and a `service.health`, the gate
-a `github.gate`; each entry of `secrets` and `github_app` a `github.secret` or
-`github.variable`, and the server's settings a `github.deploy-settings`; each
+a `github.gate`; each entry of the `bitwarden` block's `to_github` and
+`github_app` (pubsec owns that block; pubdeploy reads version 1 only) a
+`github.secret` or `github.variable`, and the server's settings a
+`github.deploy-settings`; each
 of `variables.names` a `github.variable` that must be set, unless
 `variables.defaults` (version 2 of the block) gives it a default, which the need
 carries as `default`, so pubsec finds it ready unset; each need's

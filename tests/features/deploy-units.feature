@@ -19,7 +19,7 @@ Feature: A deploy block's units, each walked and journaled on its own
       | github.gate:example-other            | gate       |
       | k8s.secret:example-other-env         |            |
       | upstream:storage                     |            |
-      | github.secret:EXAMPLE_TOKEN          | secrets    |
+      | github.secret:EXAMPLE_TOKEN          | to_github  |
     And the plan has no "dns.site:example.example.eu"
     And the plan has no "github.gate:example"
 

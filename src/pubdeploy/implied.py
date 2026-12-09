@@ -6,9 +6,11 @@ Derived in this order, each with `implied_by` saying where it came from:
                         service.health when there is a host
     host                dns.site
     gate                github.gate
-    secrets             a github.secret or github.variable per entry, and
-                        github.deploy-settings when one is the server's
-    github_app          a github.secret or github.variable per slot
+    to_github           a github.secret or github.variable per entry of the
+                        bitwarden block's to_github, and github.deploy-settings
+                        when one is the server's
+    github_app          a github.secret or github.variable per slot of the
+                        bitwarden block's github_app
     variables           a github.variable per name, which must be set unless
                         the block's defaults give it one (passed as default)
     a need's secret     the k8s.secret it fills
@@ -27,7 +29,7 @@ from . import k8s
 from .model import Need, NeedType
 
 # The names the server's deploy job reads (k8s-deploy.yml): one of them in the
-# secrets block means the repository deploys to the server, so it needs all.
+# bitwarden block's to_github means the repository deploys to the server, so it needs all.
 # pubsec's github.deploy-settings keeps the same table (pubsec/needs/github.py),
 # which checks and sets them: a change to one is made in both.
 DEPLOY_SETTINGS = {"SUSTENAUT_SERVER": "variable", "SUSTENAUT_KNOWN_HOSTS": "variable",
@@ -123,14 +125,15 @@ def build(config: dict[str, Any], types: dict[str, NeedType], root: Any = None, 
     if block.get("gate"):
         out.add("github.gate", ns, {"variable": block["gate"]}, "gate")
 
-    from .config import APP, OTHERS, plan, secrets_sound  # noqa: PLC0415
-    if (APP in config or OTHERS in config) and secrets_sound(config):
-        for item in plan(config):
+    from .config import APP, OTHERS, bitwarden, plan, secrets_sound  # noqa: PLC0415
+    secrets = bitwarden(config)
+    if (APP in secrets or OTHERS in secrets) and secrets_sound(secrets):
+        for item in plan(secrets):
             params = {k: item[k] for k in ("from", "to", "environment") if k in item}
             out.add(f"github.{item['kind']}", github_name(item), params,
-                    "github_app" if item["check"] else "secrets")
-        if any(e["to"] in SERVER_NAMES for e in config.get(OTHERS, [])):
-            out.add("github.deploy-settings", ns, {}, "secrets")
+                    "github_app" if item["check"] else "to_github")
+        if any(e["to"] in SERVER_NAMES for e in secrets.get(OTHERS, [])):
+            out.add("github.deploy-settings", ns, {}, "to_github")
     variables = config.get("variables")
     if isinstance(variables, dict) and isinstance(variables.get("names"), list):
         # Version 2 of the block (pubrules 0.49.1) gives a name its code's

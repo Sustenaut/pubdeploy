@@ -93,6 +93,14 @@ def block_key(world, key, value):
         world.block[key] = value_of(value)
 
 
+@given(parsers.parse("pubrules.json's {key} block is {value}"))
+def config_block_is(world, key, value):
+    if value == "absent":
+        world.config.pop(key, None)
+    else:
+        world.config[key] = value_of(value)
+
+
 @given(parsers.parse("the deploy block is {value}"))
 def block_is(world, value):
     if value == "absent":
@@ -121,12 +129,12 @@ def reversed_needs(world):
     world.block["needs"].reverse()
 
 
-@given(parsers.re(r'pubrules.json\'s github_app block names the app "(?P<app>[^"]+)"(?P<client> and its client id)?$'))
+@given(parsers.re(r'pubrules.json\'s bitwarden block names the app "(?P<app>[^"]+)"(?P<client> and its client id)?$'))
 def github_app(world, app, client):
     upper = app.upper().replace("-", "_")
     slots = ("id", "installation_id", "key") + (("client_id",) if client else ())
-    world.config["github_app"] = {slot: {"from": f"{app}-{slot.replace('_', '-')}", "to": f"{upper}_{slot.upper()}"}
-                                  for slot in slots}
+    world.config.setdefault("bitwarden", {"version": 1})["github_app"] = {slot: {"from": f"{app}-{slot.replace('_', '-')}", "to": f"{upper}_{slot.upper()}"}
+                                                                         for slot in slots}
 
 
 @given(parsers.parse("pubrules.json's variables block gives {name} the default {value}"))
@@ -135,9 +143,10 @@ def variable_default(world, name, value):
     block.update(version=2, defaults={**block.get("defaults", {}), name: value_of(value)})
 
 
-@given(parsers.parse('the secrets block sends only "{to}"'))
+@given(parsers.parse('the bitwarden block\'s to_github sends only "{to}"'))
 def only_secret(world, to):
-    world.config["secrets"] = [e for e in world.config["secrets"] if e["to"] == to]
+    block = world.config["bitwarden"]
+    block["to_github"] = [e for e in block["to_github"] if e["to"] == to]
 
 
 @given("the example service's managed files are in step")
