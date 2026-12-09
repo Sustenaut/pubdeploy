@@ -573,7 +573,9 @@ class Access(Base):
         --remove takes the account out of every set and role, signs it out, switches it off and
         stamps it removed, which keeps the converger off it from then on. As the admin client,
         reached as a fulfil is. `by` is who asked; the script refuses them as the one removed.
-        It changes no config: the page's pull request takes the person out of the access block."""
+        It changes no config: the page's pull request takes the person out of the access block.
+        The engine's Job gives `by` as PUBRULES_WALK_BY, the run's approver, or "engine" when no
+        person approved, which is no email address: a removal never runs as the engine itself."""
         from ..access import EMAIL  # noqa: PLC0415
         address, by = address.strip().lower(), by.strip().lower()
         if not EMAIL.fullmatch(address) or not EMAIL.fullmatch(by):
@@ -590,6 +592,7 @@ class Access(Base):
         done = [line for line in ran.stdout.splitlines() if line.strip()]
         if ran.returncode != 0:
             result = failed(f"{address} could not be removed from the realm {realm}", ran)
+            result.fix = f"{result.fix}; or remove them in the Keycloak admin console"
             result.details = [*done, f"access-converge.py from {where}"]
             return result
         return Result("ready", f"removed {address} from the realm {realm}",
