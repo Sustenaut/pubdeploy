@@ -568,6 +568,36 @@ class Access(Base):
     def action(self, need: Need, ctx: Context) -> str:
         return f"apply the access config to the realm {need.params['realm']}: the plan's lines"
 
+    def remove(self, need: Need, ctx: Context, address: str, by: str) -> Result:
+        """Remove person, the access page's security action, outside the plan: access-converge.py
+        --remove takes the account out of every set and role, signs it out, switches it off and
+        stamps it removed, which keeps the converger off it from then on. As the admin client,
+        reached as a fulfil is. `by` is who asked; the script refuses them as the one removed.
+        It changes no config: the page's pull request takes the person out of the access block.
+        The engine's Job gives `by` as PUBRULES_WALK_BY, the run's approver, or "engine" when no
+        person approved, which is no email address: a removal never runs as the engine itself."""
+        from ..access import EMAIL  # noqa: PLC0415
+        address, by = address.strip().lower(), by.strip().lower()
+        if not EMAIL.fullmatch(address) or not EMAIL.fullmatch(by):
+            return Result("blocked", "Remove person needs the address removed and who asked, as email addresses",
+                          fixable=False)
+        run, stopped = self.reach(need, ctx, writing=True)
+        if stopped is not None:
+            return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
+        body, where, stopped = self.source(need, ctx)
+        if stopped is not None:
+            return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
+        realm = need.params["realm"]
+        ran = run(["--remove", address, "--by", by, "--realm", realm], body)
+        done = [line for line in ran.stdout.splitlines() if line.strip()]
+        if ran.returncode != 0:
+            result = failed(f"{address} could not be removed from the realm {realm}", ran)
+            result.fix = f"{result.fix}; or remove them in the Keycloak admin console"
+            result.details = [*done, f"access-converge.py from {where}"]
+            return result
+        return Result("ready", f"removed {address} from the realm {realm}",
+                      details=[*done, f"access-converge.py from {where}"])
+
     def fulfil(self, need: Need, ctx: Context) -> Result:
         reached: dict[str, Any] = {}
         found, stopped, _ = self.reckon(need, ctx, writing=True, reached=reached)

@@ -630,6 +630,14 @@ The fulfil puts the plan in front of `access-converge.py` on its standard input,
 what it applied as a GitHub deployment in the environment `access` (its payload the sets it
 applied), which the next check reads as the last apply.
 
+`pubdeploy access-remove EMAIL [--by EMAIL] [--need ID] [--server HOST]` is Remove person, the
+access page's security action, outside the plan: it reaches the realm as the fulfil does and
+runs `access-converge.py --remove EMAIL --by EMAIL`, which switches the account off and stamps
+it removed, signs it out and takes it out of every set and role. `--by` (default
+`PUBRULES_WALK_BY`, which the engine sets) must be an enabled controller; the script refuses
+anyone else, and the one asking as the one removed. It changes no config: the access page's
+pull request takes the person out of the access block. Exit 1 when it was not done.
+
 ## Developing
 
 ```sh

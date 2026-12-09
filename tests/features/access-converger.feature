@@ -287,3 +287,33 @@ Feature: The access converger: the org's access config applied to a realm's clie
     Given the access sets are {"data": {"permissions": ["other.eu/thing"]}}
     When the converger works out what the realm should hold
     Then it notes "access: sets.data holds other.eu/thing, on a client this converger does not apply (example.eu): left alone"
+
+  Scenario: Remove person runs access-converge.py --remove as the admin client, and changes no config
+    When "owner@example.eu" removes "Anna@Example.org" through the auth.access need
+    Then its state is "ready"
+    And its summary says "removed anna@example.org from the realm team"
+    And its details hold "switched anna@example.org off and stamped it removed"
+    And the script ran with "--remove anna@example.org --by owner@example.eu --realm team", nothing on its standard input but the script
+
+  Scenario: On the plane, Remove person runs as the admin client, the script from GitHub
+    Given the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And every command ran in the walk's process as "the admin client", with the script from GitHub
+    And no secret is on any command line
+
+  Scenario: What the script refuses fails the removal, with its reason
+    When "owner@example.eu" removes "owner@example.eu" through the auth.access need
+    Then its state is "missing"
+    And its summary says "owner@example.eu could not be removed"
+    And its fix says "nobody removes themselves"
+
+  Scenario Outline: Remove person needs two addresses, and runs nothing without them
+    When "<by>" removes "<address>" through the auth.access need
+    Then its state is "blocked"
+    And nothing ran
+
+    Examples:
+      | by               | address          |
+      | owner@example.eu | not an address   |
+      | -                | anna@example.org |

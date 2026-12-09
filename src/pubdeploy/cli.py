@@ -18,6 +18,9 @@ and making it; and the checks a deploy to Kubernetes runs.
     pubdeploy bump                       what `pubrules bump` runs of pubdeploy's
     pubdeploy access-check [FILE]        the access block of a release-state's state.json
                                          (FILE, default state.json): who may use what
+    pubdeploy access-remove EMAIL [--by EMAIL] [--need ID] [--server HOST]
+                                         Remove person through the auth.access need: out of
+                                         every set and role, signed out, switched off, stamped
 
 A repository runs its pinned pubdeploy as ./pubdeploy, which `pubrules sync`
 writes beside ./pubrules where pubrules.json has a deploy block, with each
@@ -95,6 +98,13 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("access-check", help="check the access block of a release-state's state.json: "
                                                  "who may use what; exit 1 when it is wrong")
     p.add_argument("file", nargs="?", type=Path, default=Path("state.json"), help="the state.json (default: here)")
+    p = commands.add_parser("access-remove", help="Remove person through the deploy block's auth.access need: "
+                                                  "out of every set and role, signed out, switched off and "
+                                                  "stamped removed; exit 1 when it was not done")
+    p.add_argument("address", metavar="EMAIL", help="the person removed")
+    p.add_argument("--by", metavar="EMAIL", help="who asked (default PUBRULES_WALK_BY, as the engine sets it)")
+    p.add_argument("--need", metavar="ID", help="the auth.access need, when the block has several")
+    p.add_argument("--server", metavar="HOST", help="the admin channel (default SUSTENAUT_SERVER)")
     args = parser.parse_args(given)
     root = Path.cwd()
     if args.command == "types":
@@ -120,6 +130,9 @@ def main(argv: list[str] | None = None) -> int:
         for line in lines:
             print(line, file=sys.stderr if failed else sys.stdout)
         return 1 if failed else 0
+    if args.command == "access-remove":
+        from . import run_access_remove  # noqa: PLC0415
+        return run_access_remove(root, args.address, args.by, args.need, args.server)
     if args.command == "bump":
         from .hooks import bump  # noqa: PLC0415
         for line in bump(root):
