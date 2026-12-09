@@ -230,10 +230,13 @@ class Tenant(Base):
         if status == 404:
             return Result("drift", f"tenant {name} is declared but not deployed yet",
                           fix=f"apply {repo}'s deploy, which deploys its {TENANTS}")
+        # A private tenant's list asks for a reader's token (401, or 403 for another's); a
+        # public tenant is never listed, and says so with 405. A public tenant that lists
+        # its files is served by a storage older than its tenants.json says.
         private = need.params.get("private", declared)
-        if (private and status in (401, 403)) or (not private and 200 <= status < 300):
+        if (private and status in (401, 403)) or (not private and status == 405):
             return Result("ready", f"tenant {name} is in {repo}'s {TENANTS}, and storage answers {status} for it")
-        return Result("drift", f"storage answers {status} for {'private ' * bool(private)}tenant {name}",
+        return Result("drift", f"storage answers {status} for {'private' if private else 'public'} tenant {name}",
                       fix=f"curl -sS {url}")
 
     def proposal(self, need: Need) -> str:

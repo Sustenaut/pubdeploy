@@ -173,6 +173,23 @@ Feature: The need types phase 2 adds: a sign-in client, a storage tenant, a vari
     When I run pubdeploy "walk"
     Then "storage.tenant:example" is drift, "tenant example is declared but not deployed yet"
 
+  Scenario: A public tenant, which storage never lists and answers 405 for, is ready
+    Given the service is a public tenant of the storage
+    When I run pubdeploy "walk"
+    Then "storage.tenant:example" is ready, "tenant example is in example-org/storage's tenants.json, and storage answers 405 for it"
+
+  Scenario: A public tenant storage answers 404 for is declared but not deployed
+    Given the service is a public tenant of the storage
+    And "https://files.example.eu/example/list?prefix=f/" answers 404
+    When I run pubdeploy "walk"
+    Then "storage.tenant:example" is drift, "tenant example is declared but not deployed yet"
+
+  Scenario: A public tenant whose files storage lists is drift
+    Given the service is a public tenant of the storage
+    And "https://files.example.eu/example/list?prefix=f/" answers 200
+    When I run pubdeploy "walk"
+    Then "storage.tenant:example" is drift, "storage answers 200 for public tenant example"
+
   # --- github.variable-entry ------------------------------------------------------
 
   Scenario: A JSON variable with the entry is ready, its value compared and not shown
