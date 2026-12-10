@@ -995,9 +995,31 @@ def tenant(world):
     world.http["https://files.example.eu/example/list?prefix=f/"] = 401
 
 
+@given("the service is a public tenant of the storage")
+def public_tenant(world):
+    world.block["needs"].append({"type": "storage.tenant", "name": "example", "storage": "example-org/storage",
+                                 "url": "https://files.example.eu", "write": ["k8s:example/app"], "private": False})
+    world.tenants = {"example": {"private": False, "write": ["k8s:example/app"]}}
+    tenants(world, world.tenants)
+    # Storage never lists a public tenant, and says so with 405 (404: no such tenant).
+    world.http["https://files.example.eu/example/list?prefix=f/"] = 405
+
+
 @given(parsers.parse('the storage\'s tenants.json has no "{name}"'))
 def no_tenant(world, name):
     del world.tenants[name]
+    tenants(world, world.tenants)
+
+
+@given(parsers.parse('the storage\'s tenant "{name}" says it is public'))
+def says_public(world, name):
+    world.tenants[name]["private"] = False
+    tenants(world, world.tenants)
+
+
+@given(parsers.parse('the storage\'s tenant "{name}" does not say whether it is private'))
+def says_nothing(world, name):
+    del world.tenants[name]["private"]
     tenants(world, world.tenants)
 
 

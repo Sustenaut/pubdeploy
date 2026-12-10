@@ -30,6 +30,15 @@ Feature: An off-cluster deploy block, and the permissions a service declares on 
     When I run pubdeploy "sync-check" "--check"
     Then it succeeds
 
+  Scenario: An off-cluster block may hold storage tenants, which touch no cluster
+    Given the deploy block is {"needs": [{"type": "storage.tenant", "name": "example", "storage": "example-org/storage", "url": "https://storage.example.eu", "private": true, "read": ["github:example-org/example/.github/workflows/make-public.yml@refs/heads/main"]}, {"type": "storage.tenant", "name": "example-public", "storage": "example-org/storage", "url": "https://storage.example.eu", "private": false, "write": ["github:example-org/example/.github/workflows/make-public.yml@refs/heads/main"]}]}
+    When I check the deploy block
+    Then there is no problem
+    And its needs are
+      | need                          | implied by |
+      | storage.tenant:example        |            |
+      | storage.tenant:example-public |            |
+
   Scenario: A block with neither namespace nor needs is missing its namespace
     Given the deploy block is {}
     When I check the deploy block

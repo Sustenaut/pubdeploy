@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "storage.tenant reads a tenant without a \"private\" flag as private, as storage now does, and is drift when the need's \"private\" differs from tenants.json's"
+}
