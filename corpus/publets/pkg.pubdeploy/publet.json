@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.17.2 is released as v0.17.2 from commit 8a7005aa4636028903cae30d979e2eaf98773705.",
+      "content": "pubdeploy 0.18.0 is released as v0.18.0 from commit 625095363d58e5f6b786a669b0bf977d62ac0b6c.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.17.2",
+            "0.18.0",
             "pubdeploy --version",
-            "pubdeploy 0.17.2",
-            "v0.17.2",
-            "8a7005aa4636028903cae30d979e2eaf98773705"
+            "pubdeploy 0.18.0",
+            "v0.18.0",
+            "625095363d58e5f6b786a669b0bf977d62ac0b6c"
           ]
         ]
       },
-      "scope": "the published release v0.17.2 of pubdeploy",
+      "scope": "the published release v0.18.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "8a7005aa4636028903cae30d979e2eaf98773705"
+          "revision": "625095363d58e5f6b786a669b0bf977d62ac0b6c"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.17.2 was released on 2026-12-09 from commit 8a7005aa4636028903cae30d979e2eaf98773705 with these changes.",
+      "content": "pubdeploy 0.18.0 was released on 2026-12-10 from commit 625095363d58e5f6b786a669b0bf977d62ac0b6c with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,40 @@
         ],
         "rows": [
           [
+            "changed",
+            "storage.tenant reads a tenant without a \"private\" flag as private, as storage now does, and is drift when the need's \"private\" differs from tenants.json's"
+          ],
+          [
+            "changed",
+            "storage.tenant touches no cluster, so an off-cluster deploy block may hold it: a repository that publishes records (publet's pub make-public) declares its private and public tenants there"
+          ],
+          [
+            "internal",
+            "Move to the latest pub* releases"
+          ],
+          [
             "added",
-            "pubdeploy executor runs a run's operation (access-remove: Remove person) through its need, in place of the fulfil walk; an operation it does not know walks nothing and exits 3"
+            "pubdeploy access-restore (Put back) and access-resend (Resend invitation), through the auth.access need as access-remove is, and the executor operation kinds access-restore and access-resend, so the convergence engine can run them as live runs. access-remove now also records the last apply again without the removed person, so a later fulfil puts them back in their sets once config names them and they are put back."
+          ],
+          [
+            "fixed",
+            "storage.tenant reads a public tenant's 405 (storage never lists one) as ready, 404 as not deployed and a listing as drift; it read every public tenant as drift before"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.2 of pubdeploy",
+      "scope": "the published release v0.18.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "8a7005aa4636028903cae30d979e2eaf98773705"
+          "revision": "625095363d58e5f6b786a669b0bf977d62ac0b6c"
         }
       ]
     }
   },
-  "created": "2026-12-09T00:00:00Z",
+  "created": "2026-12-10T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
