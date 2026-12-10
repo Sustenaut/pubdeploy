@@ -181,6 +181,20 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     And the command run was "access-remove anna@example.org --need auth.access:team"
     And no walk was given --fulfil
 
+  Scenario Outline: Put back and Resend invitation run their commands the same way
+    Given a running run that <does> anna@example.org by owner@example.eu through the need "auth.access:team", as "<kind>"
+    And its command exits 0, printing "anna@example.org: done" and ""
+    When the executor walks the run
+    Then it exits 0
+    And "auth.access:team" moved waiting, checking, found, fulfilling, checking, ready
+    And the command run was "<kind> anna@example.org --need auth.access:team"
+    And no walk was given --fulfil
+
+    Examples:
+      | does      | kind           |
+      | restores  | access-restore |
+      | resends   | access-resend  |
+
   Scenario Outline: An operation's command that does not end done says why
     Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
     And its command exits <code>, printing "" and "<err>"

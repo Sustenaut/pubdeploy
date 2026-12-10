@@ -317,6 +317,22 @@ def plan_head(operations: dict[str, Any]) -> bytes:
     return f"PLAN = __import__('json').loads({json.dumps(json.dumps(operations))})\n".encode()
 
 
+# One person's actions on auth.access, outside the plan: what access-converge.py is asked,
+# its name, what a done one says, what a failed one says, and the hand step.
+PERSON = {
+    "remove": ("Remove person", "removed {a} from the realm {r}", "{a} could not be removed from the realm {r}",
+               "remove them in the Keycloak admin console"),
+    "restore": ("Put back",
+                ("put {a} back in the realm {r}: switched on, unstamped and invited, in no set "
+                 "until config names them"),
+                "{a} could not be put back in the realm {r}",
+                ("put them back in the Keycloak admin console (switch the account on, delete its "
+                 "removed stamp attribute)")),
+    "resend": ("Resend invitation", "sent {a} the invitation again", "{a}'s invitation could not be sent again",
+               "send it from the Keycloak admin console (the account's Credentials, Reset actions)"),
+}
+
+
 class Access(Base):
     """auth.access: the access converger. It applies the org's access config to a realm's
     client: the permissions every repository's needs declare (auth.sign-in-client,
@@ -428,6 +444,12 @@ class Access(Base):
         """What the last successful fulfil applied, from the payload of the newest deployment in the
         access environment whose newest status is success; and the problem reading it, if any.
         None and no problem when nothing was applied yet."""
+        _, payload, problem = self.newest(ctx)
+        return payload, problem
+
+    def newest(self, ctx: Context) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+        """The newest deployment in the access environment whose newest status is success, its
+        payload, and the problem reading them, if any."""
         from . import GITHUB_FAILED  # noqa: PLC0415
         try:
             deployments = ctx.gh("GET", f"repos/{ctx.slug}/deployments?environment={ENVIRONMENT}&per_page=20", None) or []
@@ -438,12 +460,41 @@ class Access(Base):
                     payload = deployment.get("payload")
                     if isinstance(payload, str):
                         payload = json.loads(payload)
-                    return (payload if isinstance(payload, dict) else None), None
+                    return deployment, (payload if isinstance(payload, dict) else None), None
         except GITHUB_FAILED as e:
-            return None, f"the last applied access could not be read from {ctx.slug}'s deployments ({type(e).__name__})"
+            return None, None, f"the last applied access could not be read from {ctx.slug}'s deployments ({type(e).__name__})"
         except ValueError:
-            return None, "the last access deployment's payload is not JSON"
-        return None, None
+            return None, None, "the last access deployment's payload is not JSON"
+        return None, None, None
+
+    def forget(self, address: str, ctx: Context) -> str | None:
+        """After Remove person: the record of what was last applied, without `address` in any
+        set, recorded at the same commit. Else a later Fulfil would see them, once in config and
+        switched on again (Put back), as applied before and gone from Keycloak: narrowing drift,
+        reported only, never joined. The line to show, first (the engine reads "not amended" in a
+        run's need result, which the executor cuts at 600 characters); None when it never named them."""
+        from . import GITHUB_FAILED  # noqa: PLC0415
+        deployment, payload, problem = self.newest(ctx)
+        if problem is not None:
+            return (f"not amended: {problem}; a later Fulfil reports {address}'s sets as narrowing drift "
+                    "rather than putting them back in")
+        sets = (payload or {}).get("sets") or {}
+        were = sorted(n for n, e in sets.items() if address in (e.get("members") or []))
+        if not were:
+            return None
+        kept = {n: {**e, "members": [m for m in e.get("members") or [] if m != address]} for n, e in sets.items()}
+        ref = (deployment or {}).get("sha") or (deployment or {}).get("ref") or "main"
+        try:
+            made = ctx.gh("POST", f"repos/{ctx.slug}/deployments",
+                          {"ref": ref, "environment": ENVIRONMENT, "auto_merge": False, "required_contexts": [],
+                           "description": f"Remove person took {address} out of the record of what was applied",
+                           "payload": {**payload, "sets": kept}})
+            ctx.gh("POST", f"repos/{ctx.slug}/deployments/{made['id']}/statuses",
+                   {"state": "success", "description": "amended"})
+        except (*GITHUB_FAILED, KeyError, TypeError) as e:
+            return (f"not amended ({type(e).__name__}): the record of what was applied still has {address} in "
+                    f"{', '.join(were)}, so a later Fulfil reports them as narrowing drift rather than putting them back in")
+        return f"the record of what was applied no longer has {address} in {', '.join(were)}"
 
     def record(self, want: dict[str, Any], ctx: Context, applied: int) -> str:
         """The deployment that says this fulfil applied `want` at the checkout's commit."""
@@ -568,19 +619,22 @@ class Access(Base):
     def action(self, need: Need, ctx: Context) -> str:
         return f"apply the access config to the realm {need.params['realm']}: the plan's lines"
 
-    def remove(self, need: Need, ctx: Context, address: str, by: str) -> Result:
-        """Remove person, the access page's security action, outside the plan: access-converge.py
-        --remove takes the account out of every set and role, signs it out, switches it off and
-        stamps it removed, which keeps the converger off it from then on. As the admin client,
-        reached as a fulfil is. `by` is who asked; the script refuses them as the one removed.
-        It changes no config: the page's pull request takes the person out of the access block.
-        The engine's Job gives `by` as PUBRULES_WALK_BY, the run's approver, or "engine" when no
-        person approved, which is no email address: a removal never runs as the engine itself."""
+    def person(self, need: Need, ctx: Context, action: str, address: str, by: str) -> Result:
+        """One person's action, outside the plan, as the admin client, reached as a fulfil is:
+        access-converge.py --remove (Remove person: out of every set and role, signed out,
+        switched off and stamped removed, which keeps the converger off it from then on),
+        --restore (Put back: switched on, the stamp gone, a new invitation, in no set) or
+        --resend (the invitation again). `by` is who asked; the script refuses anyone but an
+        enabled controller, and them acting on themselves. None changes config: the page's pull
+        request does. A done Remove person also takes them out of the record of what was last
+        applied (forget). The engine's Job gives `by` as PUBRULES_WALK_BY, the run's approver, or
+        "engine" when no person approved, which is no email address: these never run as the
+        engine itself."""
         from ..access import EMAIL  # noqa: PLC0415
+        name, done_said, failed_said, by_hand = PERSON[action]
         address, by = address.strip().lower(), by.strip().lower()
         if not EMAIL.fullmatch(address) or not EMAIL.fullmatch(by):
-            return Result("blocked", "Remove person needs the address removed and who asked, as email addresses",
-                          fixable=False)
+            return Result("blocked", f"{name} needs the address and who asked, as email addresses", fixable=False)
         run, stopped = self.reach(need, ctx, writing=True)
         if stopped is not None:
             return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
@@ -588,15 +642,17 @@ class Access(Base):
         if stopped is not None:
             return Result("missing", stopped.summary, fix=stopped.fix, details=stopped.details)
         realm = need.params["realm"]
-        ran = run(["--remove", address, "--by", by, "--realm", realm], body)
+        client = [] if action == "remove" else ["--client", need.params["client"]]
+        ran = run([f"--{action}", address, "--by", by, "--realm", realm, *client], body)
         done = [line for line in ran.stdout.splitlines() if line.strip()]
         if ran.returncode != 0:
-            result = failed(f"{address} could not be removed from the realm {realm}", ran)
-            result.fix = f"{result.fix}; or remove them in the Keycloak admin console"
+            result = failed(failed_said.format(a=address, r=realm), ran)
+            result.fix = f"{result.fix}; or {by_hand}"
             result.details = [*done, f"access-converge.py from {where}"]
             return result
-        return Result("ready", f"removed {address} from the realm {realm}",
-                      details=[*done, f"access-converge.py from {where}"])
+        forgot = self.forget(address, ctx) if action == "remove" else None
+        return Result("ready", done_said.format(a=address, r=realm),
+                      details=[*([forgot] if forgot else []), *done, f"access-converge.py from {where}"])
 
     def fulfil(self, need: Need, ctx: Context) -> Result:
         reached: dict[str, Any] = {}

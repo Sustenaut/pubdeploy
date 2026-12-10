@@ -327,6 +327,8 @@ def plan(want: dict[str, Any], live: dict[str, Any], last_applied: dict[str, Any
                 continue
             account = people.get(address)
             if account is not None and (not account.get("enabled") or account.get("removed")):
+                # The convergence engine reads this line (its access.OFF pattern) to tell who
+                # Remove person may undo: change its wording only with the engine's.
                 reports.append(f"{address} is in config for {name}, and their account is switched off or removed: "
                                "off-limits, pending removal from config")
                 continue

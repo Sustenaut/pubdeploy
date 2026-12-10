@@ -295,6 +295,38 @@ Feature: The access converger: the org's access config applied to a realm's clie
     And its details hold "switched anna@example.org off and stamped it removed"
     And the script ran with "--remove anna@example.org --by owner@example.eu --realm team", nothing on its standard input but the script
 
+  Scenario: Remove person takes them out of the record of what was applied, so a later Fulfil can put them back in
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And the record of what was applied was amended at its commit, without "anna@example.org" in any set
+    And its details hold "the record of what was applied no longer has anna@example.org in data"
+
+  Scenario: Remove person of someone the record never had amends nothing
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    When "owner@example.eu" removes "bob@example.org" through the auth.access need
+    Then its state is "ready"
+    And no deployment was recorded
+
+  Scenario: A record GitHub refuses to amend leaves Remove person done, and says so
+    Given the people are {"anna@example.org": {"sets": ["data"]}}
+    And the realm holds what the config wants
+    And that is what was last applied, recorded as a deployment
+    And GitHub refuses to record deployments
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And a detail line says "not amended" and "the record of what was applied still has anna@example.org in data"
+
+  Scenario: A record GitHub won't show leaves Remove person done, and says so
+    Given GitHub refuses to show the deployments
+    When "owner@example.eu" removes "anna@example.org" through the auth.access need
+    Then its state is "ready"
+    And its details hold a line starting "not amended: the last applied access could not be read"
+
   Scenario: On the plane, Remove person runs as the admin client, the script from GitHub
     Given the need reaches the realm on the plane at http://keycloak.auth.svc:8080, the script from OWNER/auth/access-converge.py
     When "owner@example.eu" removes "anna@example.org" through the auth.access need
@@ -307,6 +339,37 @@ Feature: The access converger: the org's access config applied to a realm's clie
     Then its state is "missing"
     And its summary says "owner@example.eu could not be removed"
     And its fix says "nobody removes themselves"
+
+  Scenario: Put back runs access-converge.py --restore for the need's client
+    When "owner@example.eu" puts back "Anna@Example.com" through the auth.access need
+    Then its state is "ready"
+    And its summary says "put anna@example.com back in the realm team: switched on, unstamped and invited"
+    And its details hold "sent anna@example.com a new invitation"
+    And the script ran with "--restore anna@example.com --by owner@example.eu --realm team --client example.eu", nothing on its standard input but the script
+
+  Scenario: What the script refuses fails Put back, with its reason and the hand step
+    When "owner@example.eu" puts back "anna@example.org" through the auth.access need
+    Then its state is "missing"
+    And its summary says "anna@example.org could not be put back in the realm team"
+    And its fix says "was not removed by Remove person"
+    And its fix says "delete its removed stamp attribute"
+
+  Scenario: Resend invitation runs access-converge.py --resend for the need's client
+    When "owner@example.eu" resends "anna@example.org"'s invitation through the auth.access need
+    Then its state is "ready"
+    And its summary says "sent anna@example.org the invitation again"
+    And the script ran with "--resend anna@example.org --by owner@example.eu --realm team --client example.eu", nothing on its standard input but the script
+
+  Scenario Outline: Put back and Resend need two addresses, and run nothing without them
+    When "<by>" <does> "<address>"<what> through the auth.access need
+    Then its state is "blocked"
+    And its summary says "<name> needs the address and who asked"
+    And nothing ran
+
+    Examples:
+      | by               | does      | address          | what            | name              |
+      | owner@example.eu | puts back | not an address   |                 | Put back          |
+      | -                | resends   | anna@example.org | 's invitation   | Resend invitation |
 
   Scenario Outline: Remove person needs two addresses, and runs nothing without them
     When "<by>" removes "<address>" through the auth.access need

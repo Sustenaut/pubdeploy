@@ -267,6 +267,14 @@ def context(org, root: Path) -> Context:
             if who == args[args.index("--by") + 1]:
                 return Ran(1, "", "refused: nobody removes themselves")
             return Ran(0, f"took {who} out of the set data\nswitched {who} off and stamped it removed\n")
+        if "--restore" in args:
+            who = args[args.index("--restore") + 1]
+            if who == "anna@example.org":
+                return Ran(1, "", "refused: anna@example.org was not removed by Remove person")
+            return Ran(0, f"switched {who} on again and took the removed stamp away\nsent {who} a new invitation\n")
+        if "--resend" in args:
+            who = args[args.index("--resend") + 1]
+            return Ran(0, f"sent {who} the invitation again\n")
         if org["apply_fails"]:
             return Ran(1, "put anna@example.org in the set data\n", "refused: no")
         plan = json.loads(json.loads(stdin.split(b"\n", 1)[0].decode().split("loads(", 1)[1].rsplit(")", 1)[0]))
@@ -348,7 +356,15 @@ def not_fixable(org):
 @given("that is what was last applied, recorded as a deployment")
 def applied_deployment(org):
     sets = {n: {"permissions": e["permissions"], "members": e["members"]} for n, e in live(org)["sets"].items()}
-    org["deployments"] = [{"id": 3, "payload": json.dumps({"sets": sets})}]
+    org["deployments"] = [{"id": 3, "sha": "b" * 40, "payload": json.dumps({"sets": sets})}]
+
+
+@then(parsers.parse('the record of what was applied was amended at its commit, without "{address}" in any set'))
+def amended(org, address):
+    made = [b for m, p, b in org["gh"] if m == "POST" and p.endswith("/deployments")]
+    assert len(made) == 1 and made[0]["ref"] == "b" * 40 and made[0]["environment"] == "access", made
+    assert not [n for n, e in made[0]["payload"]["sets"].items() if address in e["members"]], made[0]["payload"]
+    assert [b for m, p, b in org["gh"] if m == "POST" and p.endswith("/statuses") and b["state"] == "success"]
 
 
 @given("GitHub refuses to show the deployments")
@@ -472,8 +488,20 @@ def no_secret_argv(org):
 
 @when(parsers.parse('"{by}" removes "{address}" through the auth.access need'))
 def removes(org, world, by, address):
-    org["result"] = Access().remove(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root),
-                                    address, by)
+    org["result"] = Access().person(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root),
+                                    "remove", address, by)
+
+
+@when(parsers.parse('"{by}" puts back "{address}" through the auth.access need'))
+def puts_back(org, world, by, address):
+    org["result"] = Access().person(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root),
+                                    "restore", address, by)
+
+
+@when(parsers.parse('"{by}" resends "{address}"\'s invitation through the auth.access need'))
+def resends(org, world, by, address):
+    org["result"] = Access().person(Need("auth.access", "team", {**PARAMS, **org["extra"]}), context(org, world.root),
+                                    "resend", address, by)
 
 
 @then(parsers.parse('the script ran with "{args}", nothing on its standard input but the script'))
@@ -487,3 +515,8 @@ def ran_remove(org, args):
 @then("nothing ran")
 def nothing_ran(org):
     assert org["server"] == [], org["server"]
+
+
+@then(parsers.parse('a detail line says "{first}" and "{second}"'))
+def details_hold_both(org, first, second):
+    assert any(first in d and second in d for d in org["result"].details), org["result"].details

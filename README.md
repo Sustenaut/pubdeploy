@@ -472,9 +472,10 @@ stop class says. Each walk is a process of its own, so a Stop reaches one need's
 (terminate, or `SIGUSR1` to shorten it). It exits 0 once every need has ended, 3 when the
 engine refuses it and 1 when the engine cannot be reached, after posting its exit
 (`{"executor_exit": CODE}`). A run may carry one **operation** (`operation: {kind, need,
-...}`), a step of the need's type that is not a fulfil: today `access-remove` (`address`; who
-asked is `PUBRULES_WALK_BY`, the run's approver), auth.access's Remove person. Its need moves checking, found, fulfilling, and the
-operation's command (`pubdeploy access-remove ADDRESS --need NEED`) runs in place
+...}`), a step of the need's type that is not a fulfil: today auth.access's Remove person,
+Put back and Resend invitation (`access-remove`, `access-restore`, `access-resend`: `address`;
+who asked is `PUBRULES_WALK_BY`, the run's approver). Its need moves checking, found, fulfilling, and the
+operation's command (`pubdeploy access-remove ADDRESS --need NEED`, and so on) runs in place
 of the fulfil walk: exit 0 ready, 1 failed, 2 blocked, with what it printed. An operation
 this pubdeploy does not know, or one naming a need the run does not have, walks nothing and
 exits 3.
@@ -642,7 +643,18 @@ runs `access-converge.py --remove EMAIL --by EMAIL`, which switches the account 
 it removed, signs it out and takes it out of every set and role. `--by` (default
 `PUBRULES_WALK_BY`, which the engine sets) must be an enabled controller; the script refuses
 anyone else, and the one asking as the one removed. It changes no config: the access page's
-pull request takes the person out of the access block. Exit 1 when it was not done.
+pull request takes the person out of the access block. Once done, it also records the last
+apply again, at the same commit, without the person in any set: a later fulfil then sees them,
+if config names them and Put back has switched them on, as added in config and puts them back
+in, rather than reporting their sets as narrowing drift. A record GitHub refuses leaves Remove
+person done, with a detail line starting "not amended". Exit 1 when it was not done.
+
+`pubdeploy access-restore EMAIL` (Put back) and `pubdeploy access-resend EMAIL` (Resend
+invitation) take the same options and reach the realm the same way, running
+`access-converge.py --restore` or `--resend` for the need's client: Put back switches on an
+account Remove person switched off and stamped, takes the stamp away and sends a new
+invitation, in no set until config names the person again; Resend sends the invitation again
+to an account switched on and not stamped. Neither changes config.
 
 ## Developing
 

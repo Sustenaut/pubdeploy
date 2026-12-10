@@ -234,6 +234,16 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
     Then the exit code is 2
     And stderr mentions "pubdeploy: access-remove: the deploy block has no auth.access need"
 
+  Scenario Outline: access-restore and access-resend need an auth.access need in the deploy block
+    When I run pubdeploy "<command>" "anna@example.org" "--by" "owner@example.eu"
+    Then the exit code is 2
+    And stderr mentions "pubdeploy: <command>: the deploy block has no auth.access need"
+
+    Examples:
+      | command        |
+      | access-restore |
+      | access-resend  |
+
   Scenario: access-remove without a deploy block
     Given the deploy block is absent
     When I run pubdeploy "access-remove" "anna@example.org"

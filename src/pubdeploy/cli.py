@@ -21,6 +21,8 @@ and making it; and the checks a deploy to Kubernetes runs.
     pubdeploy access-remove EMAIL [--by EMAIL] [--need ID] [--server HOST]
                                          Remove person through the auth.access need: out of
                                          every set and role, signed out, switched off, stamped
+    pubdeploy access-restore EMAIL [...] Put back: switched on, unstamped, invited, in no set
+    pubdeploy access-resend EMAIL [...]  Resend invitation: the invitation again
 
 A repository runs its pinned pubdeploy as ./pubdeploy, which `pubrules sync`
 writes beside ./pubrules where pubrules.json has a deploy block, with each
@@ -35,6 +37,13 @@ import sys
 from pathlib import Path
 
 from . import __version__
+
+# One person's actions through the auth.access need, as `pubdeploy access-<action>`.
+PERSON = {
+    "remove": "Remove person: out of every set and role, signed out, switched off and stamped removed,",
+    "restore": "Put back a person Remove person took out: switched on, unstamped, invited, in no set,",
+    "resend": "Resend invitation: the invitation again, to an account switched on and not stamped,",
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,13 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("access-check", help="check the access block of a release-state's state.json: "
                                                  "who may use what; exit 1 when it is wrong")
     p.add_argument("file", nargs="?", type=Path, default=Path("state.json"), help="the state.json (default: here)")
-    p = commands.add_parser("access-remove", help="Remove person through the deploy block's auth.access need: "
-                                                  "out of every set and role, signed out, switched off and "
-                                                  "stamped removed; exit 1 when it was not done")
-    p.add_argument("address", metavar="EMAIL", help="the person removed")
-    p.add_argument("--by", metavar="EMAIL", help="who asked (default PUBRULES_WALK_BY, as the engine sets it)")
-    p.add_argument("--need", metavar="ID", help="the auth.access need, when the block has several")
-    p.add_argument("--server", metavar="HOST", help="the admin channel (default SUSTENAUT_SERVER)")
+    for action, said in PERSON.items():
+        p = commands.add_parser(f"access-{action}", help=f"{said} through the deploy block's auth.access need; "
+                                                         "exit 1 when it was not done")
+        p.add_argument("address", metavar="EMAIL", help="the person")
+        p.add_argument("--by", metavar="EMAIL", help="who asked (default PUBRULES_WALK_BY, as the engine sets it)")
+        p.add_argument("--need", metavar="ID", help="the auth.access need, when the block has several")
+        p.add_argument("--server", metavar="HOST", help="the admin channel (default SUSTENAUT_SERVER)")
     args = parser.parse_args(given)
     root = Path.cwd()
     if args.command == "types":
@@ -130,9 +139,9 @@ def main(argv: list[str] | None = None) -> int:
         for line in lines:
             print(line, file=sys.stderr if failed else sys.stdout)
         return 1 if failed else 0
-    if args.command == "access-remove":
-        from . import run_access_remove  # noqa: PLC0415
-        return run_access_remove(root, args.address, args.by, args.need, args.server)
+    if args.command.startswith("access-") and args.command[len("access-"):] in PERSON:
+        from . import run_access_person  # noqa: PLC0415
+        return run_access_person(root, args.command[len("access-"):], args.address, args.by, args.need, args.server)
     if args.command == "bump":
         from .hooks import bump  # noqa: PLC0415
         for line in bump(root):
