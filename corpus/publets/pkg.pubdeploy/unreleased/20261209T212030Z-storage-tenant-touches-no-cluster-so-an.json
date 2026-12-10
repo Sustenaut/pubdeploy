@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "storage.tenant touches no cluster, so an off-cluster deploy block may hold it: a repository that publishes records (publet's pub make-public) declares its private and public tenants there"
-}

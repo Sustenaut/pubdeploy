@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "storage.tenant reads a public tenant's 405 (storage never lists one) as ready, 404 as not deployed and a listing as drift; it read every public tenant as drift before"
-}
