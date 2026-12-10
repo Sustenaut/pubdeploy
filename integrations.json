@@ -4,7 +4,8 @@
     {
       "plugin": "bitwarden.secrets",
       "paths": [
-        ".github/workflows/deploy-check.yml"
+        ".github/workflows/deploy-check.yml",
+        "pubrules.json"
       ],
       "mode": "required"
     },

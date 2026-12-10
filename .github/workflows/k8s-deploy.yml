@@ -293,7 +293,7 @@ jobs:
 
       - name: Deploy to the server
         if: steps.gate.outputs.deploy == 'true'
-        uses: Sustenaut/pubdeploy/actions/deploy-ssh@0fca47f02a4de64ceeb2d5ef5f5283c2672fe4cd # v0.14.2
+        uses: Sustenaut/pubdeploy/actions/deploy-ssh@8f08be14d2bced07773144d2a2c62a6836afd672 # v0.17.2
         with:
           command: ${{ matrix.unit }}
           input: ${{ runner.temp }}/${{ matrix.unit }}.yaml
