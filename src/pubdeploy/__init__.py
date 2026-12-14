@@ -408,7 +408,7 @@ def run_access_person(root: Path, action: str, address: str, by: str | None, nee
                                                 by or os.environ.get("PUBRULES_WALK_BY", ""))
     for line in result.details:
         print(line)
-    print(f"{need.id}: {result.state}: {result.summary}", file=sys.stdout if result.state == "ready" else sys.stderr)
+    print(f"{need.id}: {result.state}: {result.summary}")
     if result.fix:
         print(f"fix: {result.fix}", file=sys.stderr)
     return 0 if result.state == "ready" else 1
@@ -419,7 +419,7 @@ def run_operate(root: Path, name: str, address: str, need_id: str | None, server
     `operations`, each "read" or "write", and its `operate(need, ctx, name, address)`), on the
     deploy block's need, as the walk reaches it. pubdeploy names no operation of its own here:
     the need type does. Prints the verdict first, then the run's facts (`fact: ...` lines), then
-    the rest, so a reader that keeps only the start keeps what matters. Exit 0 when the need ends
+    the rest, all on stdout but the fix, so a reader that keeps only the start keeps what matters. Exit 0 when the need ends
     ready, 1 when the operation found something wrong, 2 when it could not run or there is no
     such need."""
     from .config import read_config  # noqa: PLC0415
@@ -444,7 +444,7 @@ def run_operate(root: Path, name: str, address: str, need_id: str | None, server
         return 2
     need, ctx = found[0]
     result = loaded.types[need.type].operate(need, ctx, name, address)
-    print(f"{need.id}: {result.state}: {result.summary}", file=sys.stdout if result.state == "ready" else sys.stderr)
+    print(f"{need.id}: {result.state}: {result.summary}")
     facts = [line for line in result.details if str(line).startswith("fact: ")]
     for line in [*facts, *(line for line in result.details if not str(line).startswith("fact: "))]:
         print(line)

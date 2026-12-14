@@ -253,6 +253,13 @@ def command_exits(world, code, out, err):
     world.operated = (int(code), out, err)
 
 
+@given(parsers.parse('its command exits {code:d}, printing the verdict "{verdict}", {n:d} facts of {size:d} characters '
+                     'and {more:d} characters more'))
+def command_exits_long(world, code, verdict, n, size, more):
+    world.facts = [f"fact: f{i} " + "x" * (size - len(f"fact: f{i} ")) for i in range(n)]
+    world.operated = (code, "\n".join([verdict, *world.facts, "diff: " + "d" * more]), "fix: look at the diff")
+
+
 @then(parsers.parse('the command run was "{argv}"'))
 def command_run(world, argv):
     (record,) = [w for w in world.walks if w.get("operation")]
@@ -582,3 +589,20 @@ def walks_stop_during_check(world, a):
         until(lambda: world.walking() == 1)
         world.stopping = True
     walk(world, stop)
+
+
+@then(parsers.parse('what it said starts with "{verdict}"'))
+def said_starts(world, verdict):
+    world.said = world.last("pg.database:postgres")["result"]
+    assert world.said.startswith(verdict), world.said[:200]
+
+
+@then(parsers.parse("what it said holds all {n:d} facts whole"))
+def said_facts(world, n):
+    assert len(world.facts) == n and all(fact in world.said for fact in world.facts)
+
+
+@then(parsers.parse("what it said keeps at most {n:d} characters of the rest"))
+def said_rest(world, n):
+    head = "; ".join([world.said.split("; ")[0], *world.facts])
+    assert world.said.startswith(head) and len(world.said) - len(head) - 2 <= n, len(world.said)

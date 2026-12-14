@@ -436,9 +436,14 @@ def judged(name: str, code: int, out: str, err: str) -> tuple[str, str]:
 
 def operated(name: str, code: int, out: str, err: str) -> tuple[str, str]:
     """Where an operation's command leaves its need: exit 0 ready, 2 blocked, else failed, each
-    with the lines it printed (what it did, or why not and the fix)."""
-    lines = [line.strip() for line in (out + "\n" + err).splitlines() if line.strip()]
-    said = " ".join("; ".join(lines).split())[:600] or f"exit {code}"
+    with the lines it printed (what it did, or why not and the fix). The verdict (the first line
+    on stdout) and every `fact: ` line stay whole, whatever the outcome; only the rest is cut, to
+    600 characters, so a long diff or fix never pushes the verdict or a fact past the cut."""
+    outs = [" ".join(line.split()) for line in out.splitlines() if line.strip()]
+    errs = [" ".join(line.split()) for line in err.splitlines() if line.strip()]
+    kept = outs[:1] + [line for line in outs[1:] if line.startswith("fact: ")]
+    rest = " ".join("; ".join([line for line in outs[1:] if not line.startswith("fact: ")] + errs).split())[:600]
+    said = "; ".join([*kept, rest] if rest else kept) or f"exit {code}"
     return ("ready" if code == 0 else "blocked" if code == 2 else "failed"), said
 
 

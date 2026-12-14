@@ -245,15 +245,16 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
       probe said another
       """
 
-  Scenario Outline: operate's exit says how the operation ended
+  Scenario Outline: operate's exit says how the operation ended, its verdict on stdout whatever the outcome
     When I run pubdeploy "operate" "probe" "<address>" "--need" "bitwarden.secret:example-files-token"
     Then the exit code is <code>
+    And it prints "bitwarden.secret:example-files-token: <state>: probe of <address> on example-files-token: <state>"
     And stderr mentions "<said>"
 
     Examples:
-      | address | code | said                                                                  |
-      | fails   | 1    | bitwarden.secret:example-files-token: drift: probe of fails on example-files-token: drift |
-      | cannot  | 2    | fix: run it again                                                     |
+      | address | code | state   | said                |
+      | fails   | 1    | drift   | fix: read the lines |
+      | cannot  | 2    | unknown | fix: run it again   |
 
   Scenario: operate needs a need whose type offers the operation
     When I run pubdeploy "operate" "promote" "x" "--need" "bitwarden.secret:example-files-token"
