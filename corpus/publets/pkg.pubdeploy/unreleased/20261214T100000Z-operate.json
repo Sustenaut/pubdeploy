@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "pubdeploy operate NAME ADDRESS --need ID: an operation the need's own type offers (its operations, each read or write, and operate(need, ctx, name, address)), printed on stdout verdict first, then its fact: lines, then the rest, whatever the outcome; exit 0 ready, 1 found something wrong, 2 could not run. A live run's operation upgrade-check runs it, for pg-backup's pg.database; the executor keeps the verdict and every fact: line whole in what the run says, cutting only the rest to 600 characters; --read-only refuses (exit 2) an operation the need type does not mark read, and the executor passes it for a run the engine started by itself (operation.automatic), which may carry no other operation (exit 3)"
-}
