@@ -234,6 +234,49 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
     Then the exit code is 2
     And stderr mentions "pubdeploy: access-remove: the deploy block has no auth.access need"
 
+  Scenario: operate runs the operation the need's type offers, verdict and facts first
+    When I run pubdeploy "operate" "probe" "passes" "--need" "bitwarden.secret:example-files-token"
+    Then the exit code is 0
+    And it prints:
+      """
+      bitwarden.secret:example-files-token: ready: probe of passes on example-files-token: ready
+      fact: address passes
+      probe said one thing
+      probe said another
+      """
+
+  Scenario Outline: operate's exit says how the operation ended, its verdict on stdout whatever the outcome
+    When I run pubdeploy "operate" "probe" "<address>" "--need" "bitwarden.secret:example-files-token"
+    Then the exit code is <code>
+    And it prints "bitwarden.secret:example-files-token: <state>: probe of <address> on example-files-token: <state>"
+    And stderr mentions "<said>"
+
+    Examples:
+      | address | code | state   | said                |
+      | fails   | 1    | drift   | fix: read the lines |
+      | cannot  | 2    | unknown | fix: run it again   |
+
+  Scenario: operate --read-only runs an operation the need type marks read
+    When I run pubdeploy "operate" "probe" "passes" "--need" "bitwarden.secret:example-files-token" "--read-only"
+    Then the exit code is 0
+    And it prints "bitwarden.secret:example-files-token: ready: probe of passes on example-files-token: ready"
+
+  Scenario: operate --read-only refuses an operation the need type marks write, and runs nothing
+    When I run pubdeploy "operate" "rotate" "passes" "--need" "bitwarden.secret:example-files-token" "--read-only"
+    Then the exit code is 2
+    And stdout is empty
+    And stderr mentions "pubdeploy: operate rotate: bitwarden.secret marks it write, not read: a run no person approved may not run it"
+
+  Scenario: operate needs a need whose type offers the operation
+    When I run pubdeploy "operate" "promote" "x" "--need" "bitwarden.secret:example-files-token"
+    Then the exit code is 2
+    And stderr mentions "pubdeploy: operate promote: the deploy block has no need that offers promote with the id bitwarden.secret:example-files-token"
+
+  Scenario: operate names the need when several offer the operation
+    When I run pubdeploy "operate" "probe" "passes"
+    Then the exit code is 2
+    And stderr mentions "several needs that offer probe: name one with --need"
+
   Scenario Outline: access-restore and access-resend need an auth.access need in the deploy block
     When I run pubdeploy "<command>" "anna@example.org" "--by" "owner@example.eu"
     Then the exit code is 2

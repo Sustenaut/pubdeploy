@@ -195,6 +195,40 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
       | restores  | access-restore |
       | resends   | access-resend  |
 
+  Scenario: upgrade-check runs as the need type's own operation
+    Given a running run that checks ghcr.io/x/app:candidate-abc on a restored copy through the need "pg.database:postgres"
+    And its command exits 0, printing "pg.database:postgres: ready: UPGRADE CHECK PASSED" and ""
+    When the executor walks the run
+    Then it exits 0
+    And "pg.database:postgres" moved waiting, checking, found, fulfilling, checking, ready
+    And the command run was "operate upgrade-check ghcr.io/x/app:candidate-abc --need pg.database:postgres"
+    And no walk was given --fulfil
+
+  Scenario: An automatic upgrade-check asks operate to refuse any operation its need type does not mark read
+    Given a running run that checks ghcr.io/x/app:candidate-abc on a restored copy through the need "pg.database:postgres"
+    And no person approved it: the engine started it by itself
+    And its command exits 0, printing "pg.database:postgres: ready: UPGRADE CHECK PASSED" and ""
+    When the executor walks the run
+    Then it exits 0
+    And the command run was "operate upgrade-check ghcr.io/x/app:candidate-abc --need pg.database:postgres --read-only"
+
+  Scenario: An automatic run never removes, restores or resends
+    Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
+    And no person approved it: the engine started it by itself
+    When the executor walks the run
+    Then it exits 3
+    And its last event says "the operation 'access-remove' is not one a run no person approved may carry"
+    And "auth.access:team" was never walked
+
+  Scenario: A failing check keeps its verdict and every fact whole, however much else it printed
+    Given a running run that checks ghcr.io/x/app:candidate-abc on a restored copy through the need "pg.database:postgres"
+    And its command exits 1, printing the verdict "pg.database:postgres: drift: UPGRADE CHECK FAILED: the candidate logged new ERROR lines", 7 facts of 100 characters and 3000 characters more
+    When the executor walks the run
+    Then "pg.database:postgres" ended "failed"
+    And what it said starts with "pg.database:postgres: drift: UPGRADE CHECK FAILED: the candidate logged new ERROR lines"
+    And what it said holds all 7 facts whole
+    And what it said keeps at most 600 characters of the rest
+
   Scenario Outline: An operation's command that does not end done says why
     Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
     And its command exits <code>, printing "" and "<err>"
