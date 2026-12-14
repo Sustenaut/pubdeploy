@@ -71,6 +71,8 @@ OPERATIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
     "access-remove": lambda op: ["access-remove", str(op["address"]), "--need", str(op["need"])],
     "access-restore": lambda op: ["access-restore", str(op["address"]), "--need", str(op["need"])],
     "access-resend": lambda op: ["access-resend", str(op["address"]), "--need", str(op["need"])],
+    # A need type's own operation (pubdeploy operate): pg.database's upgrade-check of a candidate image.
+    "upgrade-check": lambda op: ["operate", "upgrade-check", str(op["address"]), "--need", str(op["need"])],
 }
 KNOWN = {"ready": "ready", "missing": "found", "drift": "found", "blocked": "blocked", "unknown": "unknown"}
 

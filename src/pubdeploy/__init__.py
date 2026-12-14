@@ -414,6 +414,45 @@ def run_access_person(root: Path, action: str, address: str, by: str | None, nee
     return 0 if result.state == "ready" else 1
 
 
+def run_operate(root: Path, name: str, address: str, need_id: str | None, server: str | None) -> int:
+    """`pubdeploy operate NAME ADDRESS --need ID`: one operation a need type offers (its
+    `operations`, each "read" or "write", and its `operate(need, ctx, name, address)`), on the
+    deploy block's need, as the walk reaches it. pubdeploy names no operation of its own here:
+    the need type does. Prints the verdict first, then the run's facts (`fact: ...` lines), then
+    the rest, so a reader that keeps only the start keeps what matters. Exit 0 when the need ends
+    ready, 1 when the operation found something wrong, 2 when it could not run or there is no
+    such need."""
+    from .config import read_config  # noqa: PLC0415
+    from .registry import load as registry  # noqa: PLC0415
+    from .units import names  # noqa: PLC0415
+    config = read_config(root)
+    if BLOCK not in config:
+        print(f"pubdeploy: {BLOCK}: pubrules.json has no deploy block", file=sys.stderr)
+        return 2
+    loaded = registry()
+    found = []
+    for unit in names(config[BLOCK]) if "namespace" in config[BLOCK] else [None]:
+        ctx = context(root, config, False, server=server, unit=unit)
+        plan = load(root, config, ctx, types=loaded.types, unit=unit)
+        found += [(n, ctx) for n in plan.needs.values()
+                  if name in (getattr(loaded.types.get(n.type), "operations", None) or {})
+                  and need_id in (None, n.id)]
+    if len(found) != 1:
+        said = (f"no need that offers {name}" + (f" with the id {need_id}" if need_id else "")) if not found \
+            else f"several needs that offer {name}: name one with --need"
+        print(f"pubdeploy: operate {name}: the deploy block has {said}", file=sys.stderr)
+        return 2
+    need, ctx = found[0]
+    result = loaded.types[need.type].operate(need, ctx, name, address)
+    print(f"{need.id}: {result.state}: {result.summary}", file=sys.stdout if result.state == "ready" else sys.stderr)
+    facts = [line for line in result.details if str(line).startswith("fact: ")]
+    for line in [*facts, *(line for line in result.details if not str(line).startswith("fact: "))]:
+        print(line)
+    if result.fix:
+        print(f"fix: {result.fix}", file=sys.stderr)
+    return 0 if result.state == "ready" else 2 if result.state in ("unknown", "blocked") else 1
+
+
 def off_cluster_unit(unit: str | None, units: list) -> str | None:
     """An off-cluster block's one unit has no name: its journal says "" and the engine passes
     `--unit ""` (its walks, a live run's machine, a Job's executor), which names that unit."""

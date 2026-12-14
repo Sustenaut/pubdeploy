@@ -145,7 +145,7 @@ class World:
 
     def spawn(self, argv, cwd, env):
         name = argv[argv.index("--need") + 1]
-        if any(a.startswith("access-") for a in argv):
+        if any(a.startswith("access-") or a == "operate" for a in argv):
             return Operated(self, name, argv, env)
         return Proc(self, name, "--fulfil" in argv, argv, env)
 
@@ -219,6 +219,12 @@ def removes(world, address, by, a):
 def person_operation(world, does, address, by, a, kind):
     world.add(a)
     world.operation = {"kind": kind, "need": a, "address": address, "by": by}
+
+
+@given(parsers.parse('a running run that checks {address} on a restored copy through the need "{a}"'))
+def upgrade_check(world, address, a):
+    world.add(a)
+    world.operation = {"kind": "upgrade-check", "need": a, "address": address}
 
 
 @given(parsers.parse('a running run with the need "{a}" and the operation "{kind}"'))

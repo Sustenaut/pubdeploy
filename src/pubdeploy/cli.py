@@ -23,6 +23,9 @@ and making it; and the checks a deploy to Kubernetes runs.
                                          every set and role, signed out, switched off, stamped
     pubdeploy access-restore EMAIL [...] Put back: switched on, unstamped, invited, in no set
     pubdeploy access-resend EMAIL [...]  Resend invitation: the invitation again
+    pubdeploy operate NAME ADDRESS --need ID [--server HOST]
+                                         an operation the need's type offers (pg.database's
+                                         upgrade-check of a candidate image, say)
 
 A repository runs its pinned pubdeploy as ./pubdeploy, which `pubrules sync`
 writes beside ./pubrules where pubrules.json has a deploy block, with each
@@ -114,6 +117,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--by", metavar="EMAIL", help="who asked (default PUBRULES_WALK_BY, as the engine sets it)")
         p.add_argument("--need", metavar="ID", help="the auth.access need, when the block has several")
         p.add_argument("--server", metavar="HOST", help="the admin channel (default SUSTENAUT_SERVER)")
+    p = commands.add_parser("operate", help="an operation the need's type offers, on the deploy block's need; "
+                                            "exit 1 when it found something wrong, 2 when it could not run")
+    p.add_argument("name", metavar="NAME", help="the operation, as the need type names it")
+    p.add_argument("address", metavar="ADDRESS", help="what it acts on (a candidate image, say)")
+    p.add_argument("--need", metavar="ID", help="the need, when several offer the operation")
+    p.add_argument("--server", metavar="HOST", help="the admin channel (default SUSTENAUT_SERVER)")
     args = parser.parse_args(given)
     root = Path.cwd()
     if args.command == "types":
@@ -142,6 +151,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command.startswith("access-") and args.command[len("access-"):] in PERSON:
         from . import run_access_person  # noqa: PLC0415
         return run_access_person(root, args.command[len("access-"):], args.address, args.by, args.need, args.server)
+    if args.command == "operate":
+        from . import run_operate  # noqa: PLC0415
+        return run_operate(root, args.name, args.address, args.need, args.server)
     if args.command == "bump":
         from .hooks import bump  # noqa: PLC0415
         for line in bump(root):

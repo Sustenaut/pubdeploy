@@ -131,6 +131,16 @@ class BitwardenSecret(Base):
         value, result = self.present(need, ctx)
         return result or Result("ready", f"{need.name} is in Bitwarden: {len(value)} bytes")
 
+    # An operation, as a provider's need type offers one (pg-backup's pg.database offers
+    # upgrade-check): what `pubdeploy operate` runs. The address says how it ends.
+    operations = {"probe": "read"}
+
+    def operate(self, need: Any, ctx: Any, name: str, address: str) -> Result:
+        ends = {"passes": ("ready", ""), "fails": ("drift", "read the lines"), "cannot": ("unknown", "run it again")}
+        state, fix = ends.get(address, ("unknown", "an address the stand-in knows"))
+        return Result(state, f"{name} of {address} on {need.name}: {state}", fix=fix,
+                      details=[f"{name} said one thing", f"fact: address {address}", f"{name} said another"])
+
 
 class BitwardenGenerated(BitwardenSecret):
     type, grade, fulfil_budget = "bitwarden.generated", "auto", 60.0
