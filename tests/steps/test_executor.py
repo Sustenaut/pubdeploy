@@ -233,6 +233,11 @@ def unknown_operation(world, a, kind):
     world.operation = {"kind": kind, "need": a}
 
 
+@given("no person approved it: the engine started it by itself")
+def automatic(world):
+    world.operation["automatic"] = True
+
+
 @given(parsers.parse('the operation names the need "{a}"'))
 def operation_names(world, a):
     world.operation["need"] = a

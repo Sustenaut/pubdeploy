@@ -52,6 +52,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
@@ -379,31 +380,41 @@ def unit_block(config: dict[str, Any], unit: str | None) -> dict[str, Any]:
     return block_of(block, unit) if unit and isinstance(block, dict) and "namespace" in block else block
 
 
-def run_access_person(root: Path, action: str, address: str, by: str | None, need_id: str | None,
-                      server: str | None) -> int:
-    """`pubdeploy access-remove|access-restore|access-resend`: one person's action (Remove
-    person, Put back, Resend invitation) through the block's auth.access need, reached as its
-    fulfil is (the admin channel, or on the plane its cluster_admin). Prints what was done, a
-    line each; exit 1 when it was not done, 2 when there is no such need."""
+def one_need(root: Path, server: str | None, command: str, pick: Callable[[Any, Any], bool], what: str,
+             several: str) -> tuple[Any, Any, Any] | None:
+    """The deploy block's one need that `pick(need, registry)` takes, with the registry and its
+    context, as its fulfil would reach it; or None, said on stderr ("the deploy block has no
+    WHAT", or SEVERAL when more than one is)."""
     from .config import read_config  # noqa: PLC0415
     from .registry import load as registry  # noqa: PLC0415
     from .units import names  # noqa: PLC0415
     config = read_config(root)
     if BLOCK not in config:
         print(f"pubdeploy: {BLOCK}: pubrules.json has no deploy block", file=sys.stderr)
-        return 2
+        return None
     loaded = registry()
     found = []
     for unit in names(config[BLOCK]) if "namespace" in config[BLOCK] else [None]:
         ctx = context(root, config, False, server=server, unit=unit)
         plan = load(root, config, ctx, types=loaded.types, unit=unit)
-        found += [(n, ctx) for n in plan.needs.values()
-                  if n.type == "auth.access" and need_id in (None, n.id)]
+        found += [(n, ctx) for n in plan.needs.values() if pick(n, loaded)]
     if len(found) != 1:
-        said = "no auth.access need" if not found else "several auth.access needs: name one with --need"
-        print(f"pubdeploy: access-{action}: the deploy block has {said}", file=sys.stderr)
+        print(f"pubdeploy: {command}: the deploy block has {several if found else 'no ' + what}", file=sys.stderr)
+        return None
+    return found[0][0], found[0][1], loaded
+
+
+def run_access_person(root: Path, action: str, address: str, by: str | None, need_id: str | None,
+                      server: str | None) -> int:
+    """`pubdeploy access-remove|access-restore|access-resend`: one person's action (Remove
+    person, Put back, Resend invitation) through the block's auth.access need, reached as its
+    fulfil is (the admin channel, or on the plane its cluster_admin). Prints what was done, a
+    line each; exit 1 when it was not done, 2 when there is no such need."""
+    one = one_need(root, server, f"access-{action}", lambda n, _: n.type == "auth.access" and need_id in (None, n.id),
+                   "auth.access need", "several auth.access needs: name one with --need")
+    if one is None:
         return 2
-    need, ctx = found[0]
+    need, ctx, loaded = one
     result = loaded.types["auth.access"].person(need, ctx, action, address,
                                                 by or os.environ.get("PUBRULES_WALK_BY", ""))
     for line in result.details:
@@ -414,35 +425,29 @@ def run_access_person(root: Path, action: str, address: str, by: str | None, nee
     return 0 if result.state == "ready" else 1
 
 
-def run_operate(root: Path, name: str, address: str, need_id: str | None, server: str | None) -> int:
+def run_operate(root: Path, name: str, address: str, need_id: str | None, server: str | None,
+                read_only: bool = False) -> int:
     """`pubdeploy operate NAME ADDRESS --need ID`: one operation a need type offers (its
     `operations`, each "read" or "write", and its `operate(need, ctx, name, address)`), on the
     deploy block's need, as the walk reaches it. pubdeploy names no operation of its own here:
     the need type does. Prints the verdict first, then the run's facts (`fact: ...` lines), then
     the rest, all on stdout but the fix, so a reader that keeps only the start keeps what matters. Exit 0 when the need ends
     ready, 1 when the operation found something wrong, 2 when it could not run or there is no
-    such need."""
-    from .config import read_config  # noqa: PLC0415
-    from .registry import load as registry  # noqa: PLC0415
-    from .units import names  # noqa: PLC0415
-    config = read_config(root)
-    if BLOCK not in config:
-        print(f"pubdeploy: {BLOCK}: pubrules.json has no deploy block", file=sys.stderr)
+    such need. With `read_only` (an automatic run's), it refuses, exit 2, unless the need type
+    marks the operation "read"."""
+    def offers(n: Any, loaded: Any) -> bool:
+        return name in (getattr(loaded.types.get(n.type), "operations", None) or {}) and need_id in (None, n.id)
+    one = one_need(root, server, f"operate {name}", offers,
+                   f"need that offers {name}" + (f" with the id {need_id}" if need_id else ""),
+                   f"several needs that offer {name}: name one with --need")
+    if one is None:
         return 2
-    loaded = registry()
-    found = []
-    for unit in names(config[BLOCK]) if "namespace" in config[BLOCK] else [None]:
-        ctx = context(root, config, False, server=server, unit=unit)
-        plan = load(root, config, ctx, types=loaded.types, unit=unit)
-        found += [(n, ctx) for n in plan.needs.values()
-                  if name in (getattr(loaded.types.get(n.type), "operations", None) or {})
-                  and need_id in (None, n.id)]
-    if len(found) != 1:
-        said = (f"no need that offers {name}" + (f" with the id {need_id}" if need_id else "")) if not found \
-            else f"several needs that offer {name}: name one with --need"
-        print(f"pubdeploy: operate {name}: the deploy block has {said}", file=sys.stderr)
+    need, ctx, loaded = one
+    mark = loaded.types[need.type].operations[name]
+    if read_only and mark != "read":
+        print(f"pubdeploy: operate {name}: {need.type} marks it {mark}, not read: a run no person approved "
+              "may not run it", file=sys.stderr)
         return 2
-    need, ctx = found[0]
     result = loaded.types[need.type].operate(need, ctx, name, address)
     print(f"{need.id}: {result.state}: {result.summary}")
     facts = [line for line in result.details if str(line).startswith("fact: ")]

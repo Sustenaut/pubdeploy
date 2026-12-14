@@ -32,7 +32,10 @@ Remove person, Put back and Resend invitation (`access-remove`, `access-restore`
 `access-resend`: `address`; who asked is PUBRULES_WALK_BY, the run's approver). Its need moves as a fulfil's does
 (checking, found, fulfilling, checking, ready), but the operation's command runs in place of
 the fulfil walk and decides: exit 0 ready, 1 failed, 2 blocked, each with what it printed.
-An operation this pubdeploy does not know, or one naming a need the run does not have, walks
+An operation the engine started by itself (`automatic`: no person approved it) must be a need
+type's own operation that the type marks read (`operate --read-only` refuses any other), so
+an automatic run never removes, restores or resends. An operation this pubdeploy does not
+know, one naming a need the run does not have, or an automatic one of another kind, walks
 nothing and exits 3 (the engine's exit ends the needs), so an older executor never walks one
 as a fulfil.
 
@@ -72,8 +75,12 @@ OPERATIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
     "access-restore": lambda op: ["access-restore", str(op["address"]), "--need", str(op["need"])],
     "access-resend": lambda op: ["access-resend", str(op["address"]), "--need", str(op["need"])],
     # A need type's own operation (pubdeploy operate): pg.database's upgrade-check of a candidate image.
-    "upgrade-check": lambda op: ["operate", "upgrade-check", str(op["address"]), "--need", str(op["need"])],
+    "upgrade-check": lambda op: ["operate", "upgrade-check", str(op["address"]), "--need", str(op["need"]),
+                                 *(["--read-only"] if op.get("automatic") else [])],
 }
+# The operations an automatic run (one no person approved) may carry: those whose command refuses,
+# given --read-only, any the need type does not mark read.
+AUTOMATIC = {"upgrade-check"}
 KNOWN = {"ready": "ready", "missing": "found", "drift": "found", "blocked": "blocked", "unknown": "unknown"}
 
 
@@ -274,6 +281,9 @@ class Executor:
             if self.operation and self.operation.get("kind") not in OPERATIONS:
                 return self._exit(3, f"this pubdeploy does not know the operation {self.operation.get('kind')!r}: "
                                      "move the repository's pubdeploy pin to a release that does")
+            if self.operation.get("automatic") and self.operation.get("kind") not in AUTOMATIC:
+                return self._exit(3, f"the operation {self.operation.get('kind')!r} is not one a run no person "
+                                     "approved may carry")
             if self.operation and self.operation.get("need") not in self.needs:
                 return self._exit(3, f"the operation {self.operation.get('kind')!r} names the need "
                                      f"{self.operation.get('need')!r}, which the run does not have")
@@ -443,7 +453,7 @@ def operated(name: str, code: int, out: str, err: str) -> tuple[str, str]:
     errs = [" ".join(line.split()) for line in err.splitlines() if line.strip()]
     kept = outs[:1] + [line for line in outs[1:] if line.startswith("fact: ")]
     rest = " ".join("; ".join([line for line in outs[1:] if not line.startswith("fact: ")] + errs).split())[:600]
-    said = "; ".join([*kept, rest] if rest else kept) or f"exit {code}"
+    said = "; ".join([*kept, rest] if rest else kept)[:1900] or f"exit {code}"
     return ("ready" if code == 0 else "blocked" if code == 2 else "failed"), said
 
 

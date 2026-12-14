@@ -256,6 +256,17 @@ Feature: pubrules sync --check checks pubrules.json's deploy block
       | fails   | 1    | drift   | fix: read the lines |
       | cannot  | 2    | unknown | fix: run it again   |
 
+  Scenario: operate --read-only runs an operation the need type marks read
+    When I run pubdeploy "operate" "probe" "passes" "--need" "bitwarden.secret:example-files-token" "--read-only"
+    Then the exit code is 0
+    And it prints "bitwarden.secret:example-files-token: ready: probe of passes on example-files-token: ready"
+
+  Scenario: operate --read-only refuses an operation the need type marks write, and runs nothing
+    When I run pubdeploy "operate" "rotate" "passes" "--need" "bitwarden.secret:example-files-token" "--read-only"
+    Then the exit code is 2
+    And stdout is empty
+    And stderr mentions "pubdeploy: operate rotate: bitwarden.secret marks it write, not read: a run no person approved may not run it"
+
   Scenario: operate needs a need whose type offers the operation
     When I run pubdeploy "operate" "promote" "x" "--need" "bitwarden.secret:example-files-token"
     Then the exit code is 2

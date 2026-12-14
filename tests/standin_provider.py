@@ -133,7 +133,7 @@ class BitwardenSecret(Base):
 
     # An operation, as a provider's need type offers one (pg-backup's pg.database offers
     # upgrade-check): what `pubdeploy operate` runs. The address says how it ends.
-    operations = {"probe": "read"}
+    operations = {"probe": "read", "rotate": "write"}
 
     def operate(self, need: Any, ctx: Any, name: str, address: str) -> Result:
         ends = {"passes": ("ready", ""), "fails": ("drift", "read the lines"), "cannot": ("unknown", "run it again")}
