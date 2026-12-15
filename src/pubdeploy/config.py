@@ -14,6 +14,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+import pubbase
+
 CONFIG = "pubrules.json"
 # The owner of pubdeploy's repository, whose workflows a repository calls;
 # pubrules.json's `workflows_owner` names another.
@@ -141,16 +143,10 @@ def plan(config: dict[str, Any]) -> list[dict[str, Any]]:
     return out + [{**entry, "check": None} for entry in config.get(OTHERS, [])]
 
 
-# A copy of pubrules's paths.confined.
 def confined(path: Path | str, what: str, also: tuple[Path, ...] = ()) -> Path:
     """`path`, resolved, when it lies in the working directory, a temporary
     directory, or one of `also`; otherwise pubdeploy stops, naming `what`."""
-    import tempfile  # noqa: PLC0415
-    bases = [Path.cwd(), Path(tempfile.gettempdir())]
-    if os.environ.get("RUNNER_TEMP"):
-        bases.append(Path(os.environ["RUNNER_TEMP"]))
-    resolved = Path(path).resolve()
-    if any(resolved.is_relative_to(base.resolve()) for base in [*bases, *also]):
-        return resolved
-    where = " or ".join(["the working directory", "a temporary directory", *(str(a) for a in also)])
-    sys.exit(f"pubdeploy: {what} ({path}) must be in {where}")
+    try:
+        return pubbase.confined(path, what, also)
+    except pubbase.Outside as refusal:
+        sys.exit(f"pubdeploy: {refusal}")

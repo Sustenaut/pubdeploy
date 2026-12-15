@@ -30,12 +30,13 @@ step from is read through `upgrade` first (TRANSFORMS, one step a version; none 
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+import pubbase
 
 from .schema import listed, phrase, validate
 from .types.auth import CONTROLLER, DESCRIPTION, WORD
@@ -77,19 +78,9 @@ SCHEMA: dict[str, Any] = {
 TRANSFORMS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
 
 
-def version_of(block: dict[str, Any]) -> Any:
-    return block.get("version", 1)
-
-
 def upgrade(block: Any) -> Any:
     """The block at VERSION, through each version's step in turn; as it is otherwise."""
-    if not isinstance(block, dict):
-        return block
-    block = copy.deepcopy(block)
-    while isinstance(version_of(block), int) and not isinstance(version_of(block), bool) \
-            and version_of(block) in TRANSFORMS:
-        block = TRANSFORMS[version_of(block)](block)
-    return block
+    return pubbase.upgrade(block, TRANSFORMS)
 
 
 def twice(items: list[Any]) -> list[Any]:

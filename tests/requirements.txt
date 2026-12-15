@@ -11,3 +11,5 @@ PyYAML==6.0.3
 python-statemachine==3.2.2
 # GitHub, through integrations.clients.gh (pyproject.toml depends on it).
 pubint==0.27.1
+# Tier 0: confined paths and versioned blocks (pyproject.toml depends on it).
+pubbase==0.1.0

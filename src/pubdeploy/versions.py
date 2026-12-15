@@ -20,12 +20,13 @@ to write instead.
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+import pubbase
 
 BLOCK = "deploy"
 VERSION = 2
@@ -55,20 +56,13 @@ TRANSFORMS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _v1_to_v
 
 def version_of(block: dict[str, Any]) -> Any:
     """A block's version: 1 when it names none."""
-    return block.get("version", 1)
+    return pubbase.version_of(block)
 
 
 def upgrade(block: Any) -> Any:
     """The block at VERSION, through each version's step in turn. A block of a version
     there is no step from (or no object) comes back as it is, for the check to say."""
-    if not isinstance(block, dict):
-        return block
-    block = copy.deepcopy(block)
-    while True:
-        version = version_of(block)
-        if isinstance(version, bool) or not isinstance(version, int) or version not in TRANSFORMS:
-            return block
-        block = TRANSFORMS[version](block)
+    return pubbase.upgrade(block, TRANSFORMS)
 
 
 def upgraded(config: Any) -> Any:
