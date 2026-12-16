@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.18.1 is released as v0.18.1 from commit 034646f26e59a18b260defb6e5cd757d55dd649a.",
+      "content": "pubdeploy 0.19.0 is released as v0.19.0 from commit 03543f9e12faf44cc6312acbe84fe5591019392c.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.18.1",
+            "0.19.0",
             "pubdeploy --version",
-            "pubdeploy 0.18.1",
-            "v0.18.1",
-            "034646f26e59a18b260defb6e5cd757d55dd649a"
+            "pubdeploy 0.19.0",
+            "v0.19.0",
+            "03543f9e12faf44cc6312acbe84fe5591019392c"
           ]
         ]
       },
-      "scope": "the published release v0.18.1 of pubdeploy",
+      "scope": "the published release v0.19.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "034646f26e59a18b260defb6e5cd757d55dd649a"
+          "revision": "03543f9e12faf44cc6312acbe84fe5591019392c"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.18.1 was released on 2026-12-14 from commit 034646f26e59a18b260defb6e5cd757d55dd649a with these changes.",
+      "content": "pubdeploy 0.19.0 was released on 2026-12-16 from commit 03543f9e12faf44cc6312acbe84fe5591019392c with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,40 @@
         ],
         "rows": [
           [
-            "added",
-            "pubdeploy operate NAME ADDRESS --need ID: an operation the need's own type offers (its operations, each read or write, and operate(need, ctx, name, address)), printed on stdout verdict first, then its fact: lines, then the rest, whatever the outcome; exit 0 ready, 1 found something wrong, 2 could not run. A live run's operation upgrade-check runs it, for pg-backup's pg.database; the executor keeps the verdict and every fact: line whole in what the run says, cutting only the rest to 600 characters; --read-only refuses (exit 2) an operation the need type does not mark read, and the executor passes it for a run the engine started by itself (operation.automatic), which may carry no other operation (exit 3)"
+            "internal",
+            "Move to the latest pub* releases"
+          ],
+          [
+            "changed",
+            "pubdeploy takes confined paths and its blocks' upgrade from pubbase 0.1 (tier 0); what they say and refuse is unchanged. `also` paths are now resolved before the comparison, as pubrules does."
+          ],
+          [
+            "fixed",
+            "Upgrading a block whose step gives back no object, or no higher integer version, stops there and leaves the block for the check to report, where it looped forever."
+          ],
+          [
+            "internal",
+            "Move to the latest pub* releases"
+          ],
+          [
+            "changed",
+            "pubdeploy reads `pubrules.json` through pubbase 0.1.1's `files` item and names environment variables in its test steps through its `env` item (requires `pubbase>=0.1.1,<0.2`). Messages are unchanged; a `pubrules.json` that is not JSON now stops with `pubdeploy: …` instead of a traceback, and `NaN` or an infinity is refused as not JSON."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.18.1 of pubdeploy",
+      "scope": "the published release v0.19.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "034646f26e59a18b260defb6e5cd757d55dd649a"
+          "revision": "03543f9e12faf44cc6312acbe84fe5591019392c"
         }
       ]
     }
   },
-  "created": "2026-12-14T00:00:00Z",
+  "created": "2026-12-16T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

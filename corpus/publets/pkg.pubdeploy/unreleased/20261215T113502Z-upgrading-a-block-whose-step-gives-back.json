@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "Upgrading a block whose step gives back no object, or no higher integer version, stops there and leaves the block for the check to report, where it looped forever."
-}

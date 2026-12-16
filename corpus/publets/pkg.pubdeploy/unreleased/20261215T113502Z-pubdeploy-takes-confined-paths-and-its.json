@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "pubdeploy takes confined paths and its blocks' upgrade from pubbase 0.1 (tier 0); what they say and refuse is unchanged. `also` paths are now resolved before the comparison, as pubrules does."
-}

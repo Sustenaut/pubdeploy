@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "pubdeploy reads `pubrules.json` through pubbase 0.1.1's `files` item and names environment variables in its test steps through its `env` item (requires `pubbase>=0.1.1,<0.2`). Messages are unchanged; a `pubrules.json` that is not JSON now stops with `pubdeploy: …` instead of a traceback, and `NaN` or an infinity is refused as not JSON."
-}
