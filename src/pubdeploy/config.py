@@ -6,7 +6,6 @@ this is the same reading, kept here so pubdeploy imports nothing of either."""
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
@@ -25,12 +24,14 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 def read_config(root: Path) -> dict[str, Any]:
-    path = root / CONFIG
-    if not path.exists():
+    try:
+        config = pubbase.json_object(root / CONFIG)
+    except pubbase.Missing:
         sys.exit(f"pubdeploy: no {CONFIG} here; pubdeploy walks the deploy block of a repository's {CONFIG}")
-    config = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(config, dict):
+    except pubbase.NotObject:
         sys.exit(f"pubdeploy: {CONFIG} must be an object")
+    except pubbase.NotJson as e:
+        sys.exit(f"pubdeploy: {e}")
     from .versions import upgraded  # noqa: PLC0415
     return upgraded(config)
 

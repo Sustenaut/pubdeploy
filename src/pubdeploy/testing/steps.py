@@ -15,6 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import pubbase
 import pytest
 import yaml
 from pytest_bdd import given, parsers, then, when
@@ -708,7 +709,7 @@ def no_network(world):
 
 
 def env_name(name: str) -> str:
-    return name.upper().replace("-", "_")
+    return pubbase.env_name(name)
 
 
 VALUES = {"20 bytes": (CANARY + "k" * 9),
