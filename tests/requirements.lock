@@ -380,10 +380,10 @@ pluggy==1.7.0 \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
 pubbase==0.1.0 \
     --hash=sha256:cefeed4a8cf2f448a5d631f3b9d9a863d64692a28017c286ead8441541ccff90
-pubint==0.27.1 \
-    --hash=sha256:431ca321d9a0617b1c18bcf0e70ae54d84936ee918b724fff237afb1af1ddb6d
-pubrules==0.58.1 \
-    --hash=sha256:f3fed4ff75fc9e040d144d25fd6f0f0ba8f02ba8a167de29cc44854e94ba2f03
+pubint==0.27.5 \
+    --hash=sha256:35aa4b078c52cdf5fe118eadd103d79891f5712823f299c60a906bc46036ba8f
+pubrules==0.61.1 \
+    --hash=sha256:175f746a28979b4aeefa988785f2f9808ef20a9e6362b91025770b730c8bc376
 pubtestrules==0.8.7 \
     --hash=sha256:6b4b57399331bfcaae394bcdbb0ec1d1714d6d650b3daa5d13529b881317baea
 Pygments==2.21.0 \
