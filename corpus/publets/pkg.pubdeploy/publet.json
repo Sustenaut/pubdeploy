@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.19.0 is released as v0.19.0 from commit 03543f9e12faf44cc6312acbe84fe5591019392c.",
+      "content": "pubdeploy 0.20.0 is released as v0.20.0 from commit 9fe3b49711b9bde7c79800a9bee86b7f5c3191ff.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.19.0",
+            "0.20.0",
             "pubdeploy --version",
-            "pubdeploy 0.19.0",
-            "v0.19.0",
-            "03543f9e12faf44cc6312acbe84fe5591019392c"
+            "pubdeploy 0.20.0",
+            "v0.20.0",
+            "9fe3b49711b9bde7c79800a9bee86b7f5c3191ff"
           ]
         ]
       },
-      "scope": "the published release v0.19.0 of pubdeploy",
+      "scope": "the published release v0.20.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "03543f9e12faf44cc6312acbe84fe5591019392c"
+          "revision": "9fe3b49711b9bde7c79800a9bee86b7f5c3191ff"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.19.0 was released on 2026-12-16 from commit 03543f9e12faf44cc6312acbe84fe5591019392c with these changes.",
+      "content": "pubdeploy 0.20.0 was released on 2026-12-19 from commit 9fe3b49711b9bde7c79800a9bee86b7f5c3191ff with these changes.",
       "data": {
         "columns": [
           {
@@ -62,35 +62,23 @@
           ],
           [
             "changed",
-            "pubdeploy takes confined paths and its blocks' upgrade from pubbase 0.1 (tier 0); what they say and refuse is unchanged. `also` paths are now resolved before the comparison, as pubrules does."
-          ],
-          [
-            "fixed",
-            "Upgrading a block whose step gives back no object, or no higher integer version, stops there and leaves the block for the check to report, where it looped forever."
-          ],
-          [
-            "internal",
-            "Move to the latest pub* releases"
-          ],
-          [
-            "changed",
-            "pubdeploy reads `pubrules.json` through pubbase 0.1.1's `files` item and names environment variables in its test steps through its `env` item (requires `pubbase>=0.1.1,<0.2`). Messages are unchanged; a `pubrules.json` that is not JSON now stops with `pubdeploy: …` instead of a traceback, and `NaN` or an infinity is refused as not JSON."
+            "Depends on pubbase 0.2 (`pubbase>=0.2,<0.3`), as pubrules 0.66.0 does, so the two install together again; moved to pubrules 0.66.0"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.0 of pubdeploy",
+      "scope": "the published release v0.20.0 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "03543f9e12faf44cc6312acbe84fe5591019392c"
+          "revision": "9fe3b49711b9bde7c79800a9bee86b7f5c3191ff"
         }
       ]
     }
   },
-  "created": "2026-12-16T00:00:00Z",
+  "created": "2026-12-19T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
