@@ -378,12 +378,12 @@ parse_type==0.6.6 \
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
-pubbase==0.1.1 \
-    --hash=sha256:5f987832796b05bce5e9de3ec2b09c5e5cf39f4230e9d9a03bd7b62b2c3f3bb2
+pubbase==0.2.0 \
+    --hash=sha256:ff24d9961541a0111962d8d68215988c3b8658c3363a622982f5fd3f1de46593
 pubint==0.27.9 \
     --hash=sha256:888a995b2aad909247d4fb2529961e2bded17d89f7dd27e0deb8494cd7bf0d82
-pubrules==0.65.1 \
-    --hash=sha256:3d4b6a2d90e28d70e2c1c549710eccdaee52185de1ec2353ccc86fb5d4433713
+pubrules==0.66.0 \
+    --hash=sha256:daa262cece200f661c36c4532795e0255152cc98662360a319292b99fff4af95
 pubtestrules==0.8.7 \
     --hash=sha256:6b4b57399331bfcaae394bcdbb0ec1d1714d6d650b3daa5d13529b881317baea
 Pygments==2.21.0 \
