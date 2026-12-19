@@ -11,6 +11,8 @@
 #         version: { description: The released version to deploy, type: string, required: true }
 #         rollback: { description: Deploy the version before on a failed smoke check, type: boolean, default: true }
 #   permissions: { actions: write, contents: read, deployments: write, packages: write }
+#   (actions: write lets a failed deploy dispatch the rollback; without it the
+#   rollback dispatch fails, on a run that is already red)
 #   jobs:
 #     deploy:
 #       uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy-release.yml@<commit> # vX.Y.Z
@@ -134,6 +136,7 @@ jobs:
           DEPLOYS: ${{ inputs.deploys }}
           WAIT: ${{ inputs.wait }}
         run: |
+          set -o pipefail
           fail() { echo "::error::$1"; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*([.+-][0-9A-Za-z.+-]+)?$ ]] || fail "version: '$VERSION' is not a version"
           [[ "$PACKAGE" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$ ]] || fail "package: '$PACKAGE' is not a package name"
@@ -152,12 +155,14 @@ jobs:
 
           # The wheel PyPI serves, waited for a while after the tag.
           deadline=$((SECONDS + WAIT * 60))
-          until wheels=$(curl -fsS "https://pypi.org/pypi/$PACKAGE/$VERSION/json" |
-                         jq -c '[.urls[] | select(.packagetype == "bdist_wheel") | {filename, sha256: .digests.sha256}]'); do
+          # curl fails on PyPI's 404 until the version is served; jq reads only an answer.
+          until found=$(curl -fsS "https://pypi.org/pypi/$PACKAGE/$VERSION/json") && [[ -n "$found" ]]; do
             (( SECONDS < deadline )) || fail "PyPI serves no $PACKAGE $VERSION after $WAIT minutes"
             echo "Waiting for PyPI to serve $PACKAGE $VERSION."
             sleep 30
           done
+          wheels=$(jq -c '[.urls[] | select(.packagetype == "bdist_wheel") | {filename, sha256: .digests.sha256}]' <<<"$found") ||
+            fail "PyPI's answer for $PACKAGE $VERSION is not JSON"
           [[ $(jq length <<<"$wheels") -eq 1 ]] || fail "PyPI has $(jq length <<<"$wheels") wheels of $PACKAGE $VERSION; one is deployable"
           filename=$(jq -r '.[0].filename' <<<"$wheels")
           sha256=$(jq -r '.[0].sha256' <<<"$wheels")
@@ -317,7 +322,8 @@ jobs:
         run: |
           previous=""
           for id in $(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=30" --jq '.[].id'); do
-            state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+            # The listing's order is not documented: the newest status has the highest id.
+            state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=100" --jq 'max_by(.id).state // ""')
             if [[ "$state" == success ]]; then
               previous=$(gh api "repos/$REPO/deployments/$id" --jq '.payload.version // ""')
               break
