@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "Depends on pubbase 0.2 (`pubbase>=0.2,<0.3`), as pubrules 0.66.0 does, so the two install together again; moved to pubrules 0.66.0"
+}
