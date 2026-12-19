@@ -554,6 +554,26 @@ starts on `workflow_run` of main with `actions: read`, and on
 `workflow_dispatch`, by which the gate's and the rollout's fulfils run it;
 `pubrules bump` rewrites a `push` trigger when it moves that pin across 0.31.0.
 
+A unit's `from` says what it runs: `main` (the default), each commit that
+passed CI on main, deployed by the workflow above; or `release`, a released
+version only, deployed by the release workflow (`release_workflow`, default
+`deploy-live.yml`), which calls `k8s-deploy-release.yml`. So a repository can
+run a staging unit from main beside a live unit from its releases, the same
+code at different times, with staging always running as a fall-back. The
+units of each workflow's `deploys` lines are the units of that `from`, and
+`pubrules sync --check` names a line in the wrong workflow. The release
+workflow starts on `workflow_dispatch` alone, with a required `version`: the
+convergence engine dispatches it once a release is done, and a person rolls
+back by dispatching an older one. `k8s-deploy-release.yml` refuses a version
+without its tag, builds from the tag's commit (overlays and Dockerfile, never
+main's head) with the package installed from PyPI by its sha256 (the build
+arguments `PACKAGE` and `PACKAGE_SHA256`; where the GitHub release carries the
+same wheel, its digest must match), tags the image `v<version>`, and records
+each unit's deploy as a GitHub deployment in the environment `live` (task
+`deploy:<unit>`, the version in its payload), so the latest successful one is
+the version a unit runs. A failed deploy or `smoke` check marks it failed and
+dispatches the caller once more with the unit's last successful version.
+
 `--json` prints a deploy-journal/2 document per unit (a list for more than
 one): each need with its grade and whether it was fulfilled, and a need
 that gave `check_seconds` with it, so a page can say why its check may take

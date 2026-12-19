@@ -1115,6 +1115,35 @@ def calls_k8s_deploy(world, version, deploys, push, only):
     (world.root / ".github" / "workflows" / "deploy.yml").write_text(caller(version, deploys, bool(push), not only))
 
 
+@given(parsers.parse('the unit "{unit}" is from "{source}"'))
+def unit_from(world, unit, source):
+    world.block["units"][unit]["from"] = source
+
+
+@given(parsers.parse('the deploy block\'s release_workflow is "{name}"'))
+def release_workflow_named(world, name):
+    world.block["release_workflow"] = name
+
+
+@given(parsers.re(r'the release workflow(?: "(?P<name>[^"]+)")? calls k8s-deploy-release.yml "(?P<version>[^"]+)" '
+                  r'deploying "(?P<deploys>[^"]+)"(?P<push>, on push)?$'))
+def calls_k8s_deploy_release(world, name, version, deploys, push):
+    (world.root / ".github" / "workflows" / (name or "deploy-live.yml")).write_text(
+        release_caller(version, deploys, bool(push)))
+
+
+def release_caller(version: str, deploys: str, push: bool) -> str:
+    lines = "".join(f"        {line.strip()}\n" for line in deploys.split(";"))
+    on = "on:\n  push: { branches: [main] }\n" if push else (
+        "on:\n  workflow_dispatch:\n    inputs:\n"
+        "      version: { description: The version, type: string, required: true }\n")
+    return (f"name: deploy-live\n{on}permissions: {{ actions: write, contents: read, deployments: write, packages: write }}\n"
+            f"jobs:\n  deploy:\n"
+            f"    uses: example-org/pubdeploy/.github/workflows/k8s-deploy-release.yml@{version}\n"
+            f"    with:\n      version: ${{{{ inputs.version }}}}\n      package: example\n"
+            f"      image: ghcr.io/example-org/example\n      deploys: |\n{lines}    secrets: inherit\n")
+
+
 @when("I check the workflow against the units")
 def check_units(world):
     from pubdeploy.units import problems as unit_problems  # noqa: PLC0415

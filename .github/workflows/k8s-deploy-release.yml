@@ -1,0 +1,385 @@
+# Deploys a released version of a service to the units whose `from` is release:
+# the package as it was published, installed by its hash, with the kustomize
+# overlays of the release's tagged commit. k8s-deploy.yml deploys each commit
+# that passes CI on main (a staging unit, say); this deploys only what a release
+# published (the live unit beside it), so the two run the same code at
+# different times, and the main unit is always running as a fall-back.
+#
+#   on:
+#     workflow_dispatch:
+#       inputs:
+#         version: { description: The released version to deploy, type: string, required: true }
+#         rollback: { description: Deploy the version before on a failed smoke check, type: boolean, default: true }
+#   permissions: { actions: write, contents: read, deployments: write, packages: write }
+#   jobs:
+#     deploy:
+#       uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy-release.yml@<commit> # vX.Y.Z
+#       with:
+#         version: ${{ inputs.version }}
+#         rollback: ${{ inputs.rollback }}
+#         package: example
+#         image: ghcr.io/example/example-app
+#         deploys: k8s example
+#         smoke: curl -fs https://example.example.eu/healthz
+#       secrets: inherit
+#
+# The convergence engine dispatches the caller once the release is done (its tag
+# exists and the registry serves it), and a person rolls back by dispatching an
+# older version. Nothing starts it on a push or a CI run.
+#
+# What it deploys, and what it refuses:
+# - The version must have its tag, v<version>, in the repository: an untagged
+#   version is refused. The overlays and the Dockerfile come from that tag's
+#   commit, never from main's head.
+# - The package is installed from PyPI as `<package>==<version>` with the
+#   wheel's sha256. Where the GitHub release of the tag carries the same wheel,
+#   its digest must be PyPI's: a wheel that differs from the released one is
+#   refused. The image gets them as the build arguments PACKAGE and
+#   PACKAGE_SHA256, beside the caller's build-args, and is tagged v<version>.
+# - Each deploys line ("DIR UNIT [VARIABLE]", as k8s-deploy.yml's) deploys
+#   inside the unit's concurrency group, deploy-<unit>, and only while its
+#   variable, if given, is "on".
+#
+# Each unit's deploy is recorded as a GitHub deployment in the environment
+# `record` (default live), task deploy:<unit>, at the tag's commit, with the
+# version in its payload: the latest successful one is the version that unit
+# runs. The environment has no protection rules: the release's own approval is
+# the gate. After the deploy, `smoke` runs with UNIT and VERSION set; when it
+# fails, the deployment is marked failed and, with `rollback`, the caller is
+# dispatched once more with the unit's last successful version (with rollback
+# off, so a failing rollback stops there).
+name: k8s-deploy-release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The released version to deploy, such as 1.2.3; its tag v1.2.3 must exist.
+        type: string
+        required: true
+      package:
+        description: The package's name on PyPI, installed into the image at that version.
+        type: string
+        required: true
+      image:
+        description: The image, without a tag, such as ghcr.io/example/example-app. It is tagged v<version>.
+        type: string
+        required: true
+      deploys:
+        description: One line per unit, "DIR UNIT [VARIABLE]"; the unit deploys only when VARIABLE, if given, is "on".
+        type: string
+        required: true
+      check:
+        description: A command run once the image is built, before it is pushed, with the image in IMAGE.
+        type: string
+        default: ''
+      render:
+        description: A command run in each overlay directory after its image is set and before it is built, with the caller's variables as JSON in VARS.
+        type: string
+        default: ''
+      smoke:
+        description: A command run after each unit deploys, with UNIT and VERSION set; failing, it marks the deployment failed.
+        type: string
+        default: ''
+      rollback:
+        description: On a failed deploy or smoke check, dispatch the caller with the unit's last successful version.
+        type: boolean
+        default: true
+      build-args:
+        description: More build arguments, one NAME=value per line, beside PACKAGE and PACKAGE_SHA256.
+        type: string
+        default: ''
+      environment:
+        description: The environment the deploy job runs in, for the server's secrets.
+        type: string
+        default: server
+      record:
+        description: The environment each deployment is recorded in.
+        type: string
+        default: live
+      wait:
+        description: The minutes to wait for PyPI to serve the version.
+        type: number
+        default: 10
+    secrets:
+      SUSTENAUT_DEPLOY_SSH_KEY:
+        required: false
+      TS_GH_OAUTH_CLIENT_ID:
+        required: false
+      TS_GH_OAUTH_SECRET:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The tag's commit and the wheel's hash, or a refusal.
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      sha256: ${{ steps.release.outputs.sha256 }}
+      deploys: ${{ steps.release.outputs.deploys }}
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          PACKAGE: ${{ inputs.package }}
+          IMAGE: ${{ inputs.image }}
+          DEPLOYS: ${{ inputs.deploys }}
+          WAIT: ${{ inputs.wait }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*([.+-][0-9A-Za-z.+-]+)?$ ]] || fail "version: '$VERSION' is not a version"
+          [[ "$PACKAGE" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$ ]] || fail "package: '$PACKAGE' is not a package name"
+          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9._/-]*$ && "$IMAGE" != *:* ]] ||
+            fail "image: '$IMAGE' is not an image name in lower case, without a tag"
+          [[ "$WAIT" =~ ^[0-9]+$ ]] || fail "wait: '$WAIT' is not a number of minutes"
+
+          # The tag, dereferenced to its commit when it is annotated.
+          ref=$(gh api "repos/$REPO/git/ref/tags/v$VERSION" --jq '[.object.type, .object.sha] | join(" ")' 2>/dev/null) ||
+            fail "v$VERSION is no tag of $REPO: only a released version deploys"
+          read -r kind sha <<<"$ref"
+          if [[ "$kind" == tag ]]; then
+            sha=$(gh api "repos/$REPO/git/tags/$sha" --jq .object.sha)
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "v$VERSION does not name a commit"
+
+          # The wheel PyPI serves, waited for a while after the tag.
+          deadline=$((SECONDS + WAIT * 60))
+          until wheels=$(curl -fsS "https://pypi.org/pypi/$PACKAGE/$VERSION/json" |
+                         jq -c '[.urls[] | select(.packagetype == "bdist_wheel") | {filename, sha256: .digests.sha256}]'); do
+            (( SECONDS < deadline )) || fail "PyPI serves no $PACKAGE $VERSION after $WAIT minutes"
+            echo "Waiting for PyPI to serve $PACKAGE $VERSION."
+            sleep 30
+          done
+          [[ $(jq length <<<"$wheels") -eq 1 ]] || fail "PyPI has $(jq length <<<"$wheels") wheels of $PACKAGE $VERSION; one is deployable"
+          filename=$(jq -r '.[0].filename' <<<"$wheels")
+          sha256=$(jq -r '.[0].sha256' <<<"$wheels")
+          [[ "$sha256" =~ ^[0-9a-f]{64}$ ]] || fail "PyPI gives no sha256 for $filename"
+
+          # The release's own copy, where it has one, must be the same wheel.
+          recorded=$( (gh api "repos/$REPO/releases/tags/v$VERSION" 2>/dev/null || echo '{}') |
+            jq -r --arg f "$filename" '.assets // [] | .[] | select(.name == $f) | .digest // ""')
+          if [[ -n "$recorded" && "$recorded" != "sha256:$sha256" ]]; then
+            fail "$filename on PyPI ($sha256) is not the wheel released as v$VERSION ($recorded)"
+          fi
+          echo "v$VERSION is $sha; $filename is sha256 $sha256."
+
+          deploys=$(jq -cnR '[inputs | gsub("^\\s+|\\s+$"; "") | select(length > 0)
+            | [splits("\\s+")] | {dir: .[0], unit: .[1], gate: (.[2] // ""), words: length}]' <<<"$DEPLOYS")
+          [[ $(jq length <<<"$deploys") -gt 0 ]] || fail "deploys: no units"
+          while IFS=$'\x1f' read -r dir unit gate words; do
+            [[ "$words" -le 3 && -n "$unit" ]] || fail "deploys: '$dir $unit $gate' is not DIR UNIT [VARIABLE]"
+            [[ "$unit" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || fail "deploys: '$unit' is not a unit name"
+            [[ -z "$gate" || "$gate" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "deploys: '$gate' is not a variable name"
+          done < <(jq -r '.[] | [.dir, .unit // "", .gate, (.words | tostring)] | join("\u001f")' <<<"$deploys")
+          {
+            echo "sha=$sha"
+            echo "sha256=$sha256"
+            echo "deploys=$(jq -c 'map(del(.words))' <<<"$deploys")"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ needs.release.outputs.sha }}', persist-credentials: false }
+
+      - name: Check the overlays
+        env:
+          DEPLOYS: ${{ needs.release.outputs.deploys }}
+        run: |
+          for dir in $(jq -r '.[].dir' <<<"$DEPLOYS"); do
+            [[ -f "$dir/kustomization.yaml" ]] || { echo "::error::deploys: $dir has no kustomization.yaml at the tag"; exit 1; }
+          done
+
+      - name: The build arguments
+        id: args
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ needs.release.outputs.sha256 }}
+          IMAGE: ${{ inputs.image }}
+          MORE: ${{ inputs.build-args }}
+        run: |
+          {
+            echo "args<<ARGS_END"
+            echo "PACKAGE=$PACKAGE==$VERSION"
+            echo "PACKAGE_SHA256=$SHA256"
+            [[ -z "$MORE" ]] || printf '%s\n' "$MORE"
+            echo "ARGS_END"
+          } >> "$GITHUB_OUTPUT"
+          echo "scope=${IMAGE##*/}-release" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image
+        uses: Sustenaut/pubhost/actions/docker-build@51bb361ab4fca81c22b99b8299fbbbf09bf8875f # v0.5.1
+        with:
+          tags: ${{ inputs.image }}:v${{ inputs.version }}
+          scope: ${{ steps.args.outputs.scope }}
+          build-args: ${{ steps.args.outputs.args }}
+
+      - name: Check the image
+        if: inputs.check != ''
+        env:
+          IMAGE: ${{ inputs.image }}:v${{ inputs.version }}
+        run: ${{ inputs.check }}
+
+      - name: Push the image
+        env:
+          IMAGE: ${{ inputs.image }}:v${{ inputs.version }}
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$IMAGE"
+
+  deploy:
+    name: deploy ${{ matrix.unit }}
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      actions: write
+      contents: read
+      deployments: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.release.outputs.deploys) }}
+    concurrency:
+      group: deploy-${{ matrix.unit }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ needs.release.outputs.sha }}', persist-credentials: false }
+
+      - name: Set the image
+        working-directory: ${{ matrix.dir }}
+        env:
+          IMAGE: ${{ inputs.image }}
+          VERSION: ${{ inputs.version }}
+        run: kustomize edit set image "${IMAGE}=${IMAGE}:v${VERSION}"
+
+      - name: Prepare the overlay
+        if: inputs.render != ''
+        working-directory: ${{ matrix.dir }}
+        env:
+          VARS: ${{ toJSON(vars) }}
+        run: ${{ inputs.render }}
+
+      - name: Render the manifests
+        working-directory: ${{ matrix.dir }}
+        env:
+          IMAGE: ${{ inputs.image }}
+          VERSION: ${{ inputs.version }}
+          OUT: ${{ runner.temp }}/${{ matrix.unit }}.yaml
+        run: |
+          kustomize build . > "$OUT"
+          grep -q "${IMAGE}:v${VERSION}" "$OUT" || { echo "::error::$OUT does not use ${IMAGE}:v${VERSION}"; exit 1; }
+
+      - name: Is it deployed?
+        id: gate
+        env:
+          SERVER: ${{ vars.SUSTENAUT_SERVER }}
+          UNIT: ${{ matrix.unit }}
+          GATE: ${{ matrix.gate }}
+          GATE_VALUE: ${{ matrix.gate != '' && vars[matrix.gate] || '' }}
+        run: |
+          if [[ -z "$SERVER" ]]; then
+            echo "::notice::SUSTENAUT_SERVER is not set: nothing is deployed"
+          elif [[ -n "$GATE" && "$GATE_VALUE" != on ]]; then
+            echo "::notice::$GATE is not on: $UNIT is not deployed"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The unit's last successful version, before this deploy is recorded.
+      - name: Record the deployment
+        id: record
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RECORD: ${{ inputs.record }}
+          UNIT: ${{ matrix.unit }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          previous=""
+          for id in $(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=30" --jq '.[].id'); do
+            state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+            if [[ "$state" == success ]]; then
+              previous=$(gh api "repos/$REPO/deployments/$id" --jq '.payload.version // ""')
+              break
+            fi
+          done
+          id=$(jq -n --arg ref "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg version "$VERSION" \
+            '{ref: $ref, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
+              payload: {version: $version, unit: $unit}, description: ("v" + $version + " to " + $unit),
+              production_environment: true}' |
+            gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+          gh api -X POST "repos/$REPO/deployments/$id/statuses" -f state=in_progress >/dev/null
+          echo "Recorded deployment $id of v$VERSION to $UNIT; the version before was '${previous:-none}'."
+          { echo "id=$id"; echo "previous=$previous"; } >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to the server
+        id: deploy
+        if: steps.gate.outputs.deploy == 'true'
+        uses: Sustenaut/pubdeploy/actions/deploy-ssh@8a88a3688fd4f9f11d6e3cf318679a7326c3eeab # v0.19.0
+        with:
+          command: ${{ matrix.unit }}
+          input: ${{ runner.temp }}/${{ matrix.unit }}.yaml
+          deploy-key: ${{ secrets.SUSTENAUT_DEPLOY_SSH_KEY }}
+          target: deploy@${{ vars.SUSTENAUT_SERVER }}
+          known-hosts: ${{ vars.SUSTENAUT_KNOWN_HOSTS }}
+          tailscale-oauth-client-id: ${{ secrets.TS_GH_OAUTH_CLIENT_ID }}
+          tailscale-oauth-secret: ${{ secrets.TS_GH_OAUTH_SECRET }}
+
+      - name: Smoke check
+        id: smoke
+        if: steps.gate.outputs.deploy == 'true' && inputs.smoke != ''
+        env:
+          UNIT: ${{ matrix.unit }}
+          VERSION: ${{ inputs.version }}
+        run: ${{ inputs.smoke }}
+
+      - name: Mark the deployment
+        if: always() && steps.record.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ID: ${{ steps.record.outputs.id }}
+          PASSED: ${{ steps.deploy.outcome == 'success' && steps.smoke.outcome != 'failure' }}
+        run: |
+          state=failure
+          [[ "$PASSED" == true ]] && state=success
+          gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" >/dev/null
+          echo "Deployment $ID: $state."
+
+      # A rollback is a deploy of the version before, by the same rules; it is
+      # dispatched with rollback off, so a failing one stops there.
+      - name: Roll back
+        if: failure() && inputs.rollback && steps.record.outputs.previous != '' && steps.record.outputs.previous != inputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          PREVIOUS: ${{ steps.record.outputs.previous }}
+          UNIT: ${{ matrix.unit }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          workflow=${WORKFLOW_REF%@*}
+          workflow=${workflow##*/}
+          gh api -X POST "repos/$REPO/actions/workflows/$workflow/dispatches" \
+            -f ref="$BRANCH" -f "inputs[version]=$PREVIOUS" -f "inputs[rollback]=false"
+          echo "::warning::$UNIT failed on v${{ inputs.version }}: dispatched $workflow with v$PREVIOUS."
