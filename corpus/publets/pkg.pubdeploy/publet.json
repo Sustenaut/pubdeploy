@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.20.0 is released as v0.20.0 from commit 9fe3b49711b9bde7c79800a9bee86b7f5c3191ff.",
+      "content": "pubdeploy 0.20.1 is released as v0.20.1 from commit f6d68f8af914159d6e9e0187dad4c54c1f6f4453.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.20.0",
+            "0.20.1",
             "pubdeploy --version",
-            "pubdeploy 0.20.0",
-            "v0.20.0",
-            "9fe3b49711b9bde7c79800a9bee86b7f5c3191ff"
+            "pubdeploy 0.20.1",
+            "v0.20.1",
+            "f6d68f8af914159d6e9e0187dad4c54c1f6f4453"
           ]
         ]
       },
-      "scope": "the published release v0.20.0 of pubdeploy",
+      "scope": "the published release v0.20.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "9fe3b49711b9bde7c79800a9bee86b7f5c3191ff"
+          "revision": "f6d68f8af914159d6e9e0187dad4c54c1f6f4453"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.20.0 was released on 2026-12-19 from commit 9fe3b49711b9bde7c79800a9bee86b7f5c3191ff with these changes.",
+      "content": "pubdeploy 0.20.1 was released on 2026-12-20 from commit f6d68f8af914159d6e9e0187dad4c54c1f6f4453 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,24 @@
         ],
         "rows": [
           [
-            "internal",
-            "Move to the latest pub* releases"
-          ],
-          [
-            "changed",
-            "Depends on pubbase 0.2 (`pubbase>=0.2,<0.3`), as pubrules 0.66.0 does, so the two install together again; moved to pubrules 0.66.0"
+            "added",
+            "Deploy units from main or from a release: a unit's from (main or release), release_workflow, and the reusable k8s-deploy-release.yml, which deploys only a tagged version's published wheel by its sha256 and records it as a GitHub deployment in environment live"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.0 of pubdeploy",
+      "scope": "the published release v0.20.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "9fe3b49711b9bde7c79800a9bee86b7f5c3191ff"
+          "revision": "f6d68f8af914159d6e9e0187dad4c54c1f6f4453"
         }
       ]
     }
   },
-  "created": "2026-12-19T00:00:00Z",
+  "created": "2026-12-20T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
