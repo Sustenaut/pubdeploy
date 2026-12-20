@@ -4,7 +4,9 @@ Feature: A deploy block's units, each walked and journaled on its own
   every need with no `unit`. When the workflow calls k8s-deploy.yml, its
   deploys lines and the units must agree, and it must start on
   workflow_run of main, with actions: read, and on workflow_dispatch, by
-  which a walk's fulfil runs it.
+  which a walk's fulfil runs it. A unit from release is deployed by the
+  release workflow instead, which calls k8s-deploy-release.yml and starts
+  on workflow_dispatch alone, with a required version.
 
   Background:
     Given the example service
@@ -83,3 +85,53 @@ Feature: A deploy block's units, each walked and journaled on its own
     Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other", on workflow_run alone
     When I check the workflow against the units
     Then the only problem starts "deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested, and a walk runs it by hand"
+
+  Scenario: A unit from release is a deploys line of the release workflow, not of the deploy workflow
+    Given the unit "other" is from "release"
+    And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"
+    And the release workflow calls k8s-deploy-release.yml "v0.1.0" deploying "k8s-other example-other DEPLOY_OTHER"
+    When I check the workflow against the units
+    Then there is no problem
+
+  Scenario: A unit from release on the deploy workflow is named, with its from
+    Given the unit "other" is from "release"
+    And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other"
+    And the release workflow calls k8s-deploy-release.yml "v0.1.0" deploying "k8s-other example-other"
+    When I check the workflow against the units
+    Then the only problem is "deploy: deploy.yml's deploys line "k8s-other example-other" is unit other, which is from release, not main: drop the line, or set the unit's from to main"
+
+  Scenario: A unit from release without the release workflow is named
+    Given the unit "other" is from "release"
+    And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"
+    When I check the workflow against the units
+    Then the only problem is "deploy: unit other is from release, and deploy-live.yml is not in .github/workflows: add it, calling k8s-deploy-release.yml"
+
+  Scenario: A unit from release missing from the release workflow is named
+    Given the unit "other" is from "release"
+    And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"
+    And the release workflow calls k8s-deploy-release.yml "v0.1.0" deploying "k8s example"
+    When I check the workflow against the units
+    Then the problems are
+      | problem |
+      | deploy: unit other (k8s-other, namespace example-other) is no deploys line of deploy-live.yml: add "k8s-other example-other" to its deploys |
+      | deploy: deploy-live.yml's deploys line "k8s example" is unit example, which is from main, not release: drop the line, or set the unit's from to release |
+
+  Scenario: A release workflow started by anything but a dispatch with a version is named
+    Given the unit "other" is from "release"
+    And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"
+    And the release workflow calls k8s-deploy-release.yml "v0.1.0" deploying "k8s-other example-other", on push
+    When I check the workflow against the units
+    Then the only problem starts "deploy: deploy-live.yml calls k8s-deploy-release.yml, which deploys a released version given by hand or by the engine: under on, have only"
+
+  Scenario: The release workflow's name is the block's release_workflow
+    Given the unit "other" is from "release"
+    And the deploy block's release_workflow is "live.yml"
+    And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"
+    And the release workflow "live.yml" calls k8s-deploy-release.yml "v0.1.0" deploying "k8s-other example-other"
+    When I check the workflow against the units
+    Then there is no problem
+
+  Scenario: A unit's from is main or release
+    Given the unit "other" is from "tuesday"
+    When I check the deploy block
+    Then the only problem is "deploy: units.other.from must be main or release"

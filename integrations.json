@@ -28,6 +28,7 @@
     {
       "plugin": "github.ghcr",
       "paths": [
+        ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
         "src/pubdeploy/units.py"
       ],
@@ -37,9 +38,17 @@
       "plugin": "github.repo-ops",
       "paths": [
         ".github/workflows/deploy-check.yml",
+        ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
         ".github/workflows/wheel.yml",
         "src/pubdeploy/"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "pypi.publish",
+      "paths": [
+        ".github/workflows/k8s-deploy-release.yml"
       ],
       "mode": "required"
     },
@@ -54,6 +63,7 @@
       "plugin": "tailscale.tailnet",
       "paths": [
         ".github/workflows/deploy-check.yml",
+        ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
         "actions/deploy-ssh/",
         "src/pubdeploy/implied.py"

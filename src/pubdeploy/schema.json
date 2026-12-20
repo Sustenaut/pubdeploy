@@ -4,7 +4,7 @@
   "title": "pubrules.json's deploy block",
   "description": "What a service needs before it deploys. Each need's own keys are its type's schema (pubdeploy types). A block without a namespace is off-cluster: a service that runs elsewhere (Cloudflare, say) lists the needs that touch no cluster, such as auth.permissions, and nothing is implied.",
   "type": "object",
-  "x-phrase": "must be an object, with namespace (or, off the cluster, needs) and maybe version, host, workflow, gate, overlay, units, providers and needs",
+  "x-phrase": "must be an object, with namespace (or, off the cluster, needs) and maybe version, host, workflow, release_workflow, gate, overlay, from, units, providers and needs",
   "required": [],
   "additionalProperties": false,
   "properties": {
@@ -31,6 +31,12 @@
       "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$",
       "x-phrase": "must be a workflow's file name, such as deploy.yml"
     },
+    "release_workflow": {
+      "description": "The workflow that deploys a released version to the units whose from is release (default deploy-live.yml); it calls k8s-deploy-release.yml.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+\\.ya?ml$",
+      "x-phrase": "must be a workflow's file name, such as deploy-live.yml"
+    },
     "gate": {
       "description": "The repository variable that must be on for the deploy; it implies github.gate.",
       "type": "string",
@@ -43,8 +49,16 @@
       "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9_./-]+$",
       "x-phrase": "must be a directory in the repository, such as k8s"
     },
+    "from": {
+      "description": "What the unit runs: main (default), each commit that passes CI on main, deployed by the workflow; or release, a released version only, deployed by the release workflow.",
+      "enum": [
+        "main",
+        "release"
+      ],
+      "x-phrase": "must be main or release"
+    },
     "units": {
-      "description": "More units, by name, each its own namespace, overlay, gate and host; a need's unit scopes it to one.",
+      "description": "More units, by name, each its own namespace, overlay, gate, host and from; a need's unit scopes it to one.",
       "type": "object",
       "x-phrase": "must be an object of units, by name",
       "additionalProperties": {
@@ -54,7 +68,7 @@
         ],
         "additionalProperties": false,
         "x-name": "a unit",
-        "x-phrase": "must be an object, with namespace and maybe overlay, gate and host",
+        "x-phrase": "must be an object, with namespace and maybe overlay, gate, host and from",
         "properties": {
           "namespace": {
             "$ref": "#/properties/namespace"
@@ -67,6 +81,9 @@
           },
           "host": {
             "$ref": "#/properties/host"
+          },
+          "from": {
+            "$ref": "#/properties/from"
           }
         }
       }

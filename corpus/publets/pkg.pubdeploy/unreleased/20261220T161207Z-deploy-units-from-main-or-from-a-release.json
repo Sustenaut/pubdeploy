@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "Deploy units from main or from a release: a unit's from (main or release), release_workflow, and the reusable k8s-deploy-release.yml, which deploys only a tagged version's published wheel by its sha256 and records it as a GitHub deployment in environment live"
+}

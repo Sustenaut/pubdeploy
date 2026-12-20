@@ -10,7 +10,17 @@ adds more, each with its own namespace, overlay, gate and host:
 
 They share the workflow, and every need with no `unit`; `"unit": "other"`
 scopes a need to one. A unit takes nothing of the top level's namespace,
-overlay, gate or host.
+overlay, gate, host or from.
+
+A unit's `from` says what it runs. `main` (the default): each commit that
+passed CI on main, deployed by the workflow. `release`: a released version
+only, deployed by the release workflow (`release_workflow`, default
+deploy-live.yml), which calls k8s-deploy-release.yml with the version to
+deploy. So one repository runs a staging unit from main beside a live unit
+from its releases, and the units of each workflow's deploys lines are the
+units of that `from`. The release workflow starts on `workflow_dispatch`
+alone, with a required input `version`: the engine dispatches it once a
+release is published, and a person rolls back by dispatching an older one.
 
 When the workflow calls pubdeploy's k8s-deploy.yml, its `deploys` lines and
 the units must agree: each unit's overlay and namespace (the unit the
@@ -32,9 +42,14 @@ import yaml
 
 from .schema import DEFAULT_OVERLAY, DEFAULT_WORKFLOW, WORKFLOWS
 
-OWN = ("namespace", "overlay", "gate", "host")
+OWN = ("namespace", "overlay", "gate", "host", "from")
 K8S_DEPLOY = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/pubdeploy/\.github/workflows/k8s-deploy\.ya?ml@"
                         r"(?:v|[0-9a-f]{40}[ \t]+#[ \t]*v)(?P<version>[0-9][^\s'\"]*)")
+K8S_DEPLOY_RELEASE = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/pubdeploy/\.github/workflows/"
+                                r"k8s-deploy-release\.ya?ml@"
+                                r"(?:v|[0-9a-f]{40}[ \t]+#[ \t]*v)(?P<version>[0-9][^\s'\"]*)")
+DEFAULT_RELEASE_WORKFLOW = "deploy-live.yml"
+MAIN, RELEASE = "main", "release"
 # The CI workflow pubrules sync writes, by name: ci.yml (named ci) from
 # pubrules 0.52.0, main.yml (named main) before.
 CI_YML = Path(".github/workflows/ci.yml")
@@ -80,9 +95,15 @@ def unit_block(block: dict[str, Any], unit: str) -> dict[str, Any]:
     return {**shared, **own, "unit": unit}
 
 
-def deploys(text: str) -> list[tuple[str, str]] | None:
+def source(block: dict[str, Any], unit: str) -> str:
+    """What the unit runs: main or release."""
+    return unit_block(block, unit).get("from", MAIN)
+
+
+def deploys(text: str, pattern: re.Pattern[str] = K8S_DEPLOY) -> list[tuple[str, str]] | None:
     """The (overlay, unit) of each deploys line of a workflow calling
-    k8s-deploy.yml, or None when it calls none."""
+    k8s-deploy.yml (or, given its pattern, k8s-deploy-release.yml), or None
+    when it calls none."""
     try:
         found = yaml.safe_load(text)
     except yaml.YAMLError:
@@ -90,7 +111,7 @@ def deploys(text: str) -> list[tuple[str, str]] | None:
     jobs = found.get("jobs") if isinstance(found, dict) else None
     out = None
     for job in (jobs or {}).values():
-        if isinstance(job, dict) and K8S_DEPLOY.search(str(job.get("uses", ""))):
+        if isinstance(job, dict) and pattern.search(str(job.get("uses", ""))):
             given = str((job.get("with") or {}).get("deploys", ""))
             out = (out or []) + [tuple(line.split()[:2]) for line in given.splitlines() if len(line.split()) >= 2]
     return out
@@ -101,27 +122,87 @@ def problems(root: Path, block: dict[str, Any]) -> list[str]:
     or the block is off-cluster."""
     if "namespace" not in block:
         return []
+    out = []
     workflow = block.get("workflow", DEFAULT_WORKFLOW)
-    path = root / WORKFLOWS / workflow
     try:
-        text = path.read_text(encoding="utf-8")
+        text = (root / WORKFLOWS / workflow).read_text(encoding="utf-8")
     except OSError:
-        return []
-    out = trigger_problems(text, workflow, ci_name(root))
-    lines = deploys(text)
-    if lines is None:
+        text = None
+    if text is not None:
+        out += trigger_problems(text, workflow, ci_name(root))
+        out += line_problems(block, deploys(text), workflow, MAIN)
+    released = [u for u in names(block) if source(block, u) == RELEASE]
+    release_workflow = block.get("release_workflow", DEFAULT_RELEASE_WORKFLOW)
+    try:
+        text = (root / WORKFLOWS / release_workflow).read_text(encoding="utf-8")
+    except OSError:
+        if released:
+            out.append(f"deploy: unit {listed_units(released)} {'is' if len(released) == 1 else 'are'} from "
+                       f"release, and {release_workflow} is not in {WORKFLOWS}: add it, calling "
+                       f"k8s-deploy-release.yml")
         return out
-    units = {(unit_block(block, u).get("overlay", DEFAULT_OVERLAY), unit_block(block, u)["namespace"]): u
+    lines = deploys(text, K8S_DEPLOY_RELEASE)
+    if lines is None:
+        if released:
+            out.append(f"deploy: {release_workflow} deploys the units from release, and calls no "
+                       f"k8s-deploy-release.yml")
+        return out
+    out += release_trigger_problems(text, release_workflow)
+    out += line_problems(block, lines, release_workflow, RELEASE)
+    return out
+
+
+def listed_units(units: list[str]) -> str:
+    return units[0] if len(units) == 1 else f"{', '.join(units[:-1])} and {units[-1]}"
+
+
+def line_problems(block: dict[str, Any], lines: list[tuple[str, str]] | None, workflow: str,
+                  wanted: str) -> list[str]:
+    """The units from `wanted` and the deploys lines of its workflow must agree: a unit
+    from the other source is no line of this one."""
+    if lines is None:
+        return []
+    out = []
+    every = {(unit_block(block, u).get("overlay", DEFAULT_OVERLAY), unit_block(block, u)["namespace"]): u
              for u in names(block)}
+    units = {key: u for key, u in every.items() if source(block, u) == wanted}
     for (overlay, ns), unit in units.items():
         if (overlay, ns) not in lines:
             out.append(f"deploy: unit {unit} ({overlay}, namespace {ns}) is no deploys line of {workflow}: "
                        f"add \"{overlay} {ns}\" to its deploys")
     for overlay, ns in lines:
-        if (overlay, ns) not in units:
+        if (overlay, ns) in units:
+            continue
+        if (overlay, ns) in every:
+            unit = every[(overlay, ns)]
+            out.append(f"deploy: {workflow}'s deploys line \"{overlay} {ns}\" is unit {unit}, which is from "
+                       f"{source(block, unit)}, not {wanted}: drop the line, or set the unit's from to {wanted}")
+        else:
             out.append(f"deploy: {workflow}'s deploys line \"{overlay} {ns}\" is no unit of the deploy block: "
                        f"add it to deploy.units, or drop the line")
     return out
+
+
+RELEASE_TRIGGER = ("  workflow_dispatch:\n    inputs:\n      version: { description: The released version to deploy, "
+                   "type: string, required: true }")
+
+
+def release_trigger_problems(text: str, workflow: str) -> list[str]:
+    """A caller of k8s-deploy-release.yml starts on workflow_dispatch alone, with a
+    required input version: never on a push or a CI run, which would deploy main."""
+    try:
+        found = yaml.safe_load(text) or {}
+    except yaml.YAMLError:
+        return []
+    on = found.get("on", found.get(True)) if isinstance(found, dict) else None  # YAML 1.1 reads `on` as true
+    dispatch = on.get("workflow_dispatch") if isinstance(on, dict) else None
+    inputs = (dispatch or {}).get("inputs") if isinstance(dispatch, dict) else None
+    version = (inputs or {}).get("version") if isinstance(inputs, dict) else None
+    alone = isinstance(on, dict) and list(on) == ["workflow_dispatch"]
+    if alone and isinstance(version, dict) and version.get("required") is True:
+        return []
+    return [f"deploy: {workflow} calls k8s-deploy-release.yml, which deploys a released version given "
+            f"by hand or by the engine: under on, have only\n{RELEASE_TRIGGER}"]
 
 
 def trigger_problems(text: str, workflow: str, ci: str) -> list[str]:
