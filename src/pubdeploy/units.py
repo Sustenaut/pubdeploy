@@ -48,6 +48,9 @@ K8S_DEPLOY = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/pubdeploy/\.github
 K8S_DEPLOY_RELEASE = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/pubdeploy/\.github/workflows/"
                                 r"k8s-deploy-release\.ya?ml@"
                                 r"(?:v|[0-9a-f]{40}[ \t]+#[ \t]*v)(?P<version>[0-9][^\s'\"]*)")
+# A job's `uses:` as YAML reads it: a commit pin's "# vX.Y.Z" is a comment, gone by then.
+CALLS = re.compile(r"/pubdeploy/\.github/workflows/k8s-deploy\.ya?ml@")
+CALLS_RELEASE = re.compile(r"/pubdeploy/\.github/workflows/k8s-deploy-release\.ya?ml@")
 DEFAULT_RELEASE_WORKFLOW = "deploy-live.yml"
 MAIN, RELEASE = "main", "release"
 # The CI workflow pubrules sync writes, by name: ci.yml (named ci) from
@@ -100,7 +103,7 @@ def source(block: dict[str, Any], unit: str) -> str:
     return unit_block(block, unit).get("from", MAIN)
 
 
-def deploys(text: str, pattern: re.Pattern[str] = K8S_DEPLOY) -> list[tuple[str, str]] | None:
+def deploys(text: str, pattern: re.Pattern[str] = CALLS) -> list[tuple[str, str]] | None:
     """The (overlay, unit) of each deploys line of a workflow calling
     k8s-deploy.yml (or, given its pattern, k8s-deploy-release.yml), or None
     when it calls none."""
@@ -141,7 +144,7 @@ def problems(root: Path, block: dict[str, Any]) -> list[str]:
                        f"release, and {release_workflow} is not in {WORKFLOWS}: add it, calling "
                        f"k8s-deploy-release.yml")
         return out
-    lines = deploys(text, K8S_DEPLOY_RELEASE)
+    lines = deploys(text, CALLS_RELEASE)
     if lines is None:
         if released:
             out.append(f"deploy: {release_workflow} deploys the units from release, and calls no "

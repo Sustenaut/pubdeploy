@@ -135,3 +135,18 @@ Feature: A deploy block's units, each walked and journaled on its own
     Given the unit "other" is from "tuesday"
     When I check the deploy block
     Then the only problem is "deploy: units.other.from must be main or release"
+
+  Scenario: Commit pins are read too, whose version is a comment YAML drops
+    Given the deploy workflow calls k8s-deploy.yml "0123456789abcdef0123456789abcdef01234567 # v0.1.0" deploying "k8s example; k8s-third example-third"
+    When I check the workflow against the units
+    Then the problems are
+      | problem |
+      | deploy: unit other (k8s-other, namespace example-other) is no deploys line of deploy.yml: add "k8s-other example-other" to its deploys |
+      | deploy: deploy.yml's deploys line "k8s-third example-third" is no unit of the deploy block: add it to deploy.units, or drop the line |
+
+  Scenario: A release workflow pinned to a commit is read
+    Given the unit "other" is from "release"
+    And the deploy workflow calls k8s-deploy.yml "0123456789abcdef0123456789abcdef01234567 # v0.1.0" deploying "k8s example"
+    And the release workflow calls k8s-deploy-release.yml "0123456789abcdef0123456789abcdef01234567 # v0.1.0" deploying "k8s-other example-other"
+    When I check the workflow against the units
+    Then there is no problem
