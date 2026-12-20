@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pubrules sync --check reads the deploys lines of a deploy workflow pinned to a commit, whose version is a comment, and checks them against the units"
+}
