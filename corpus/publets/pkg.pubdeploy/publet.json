@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.20.1 is released as v0.20.1 from commit f6d68f8af914159d6e9e0187dad4c54c1f6f4453.",
+      "content": "pubdeploy 0.20.2 is released as v0.20.2 from commit 0cda1dde96e4fb1fb967070a18b9103eb25766aa.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.20.1",
+            "0.20.2",
             "pubdeploy --version",
-            "pubdeploy 0.20.1",
-            "v0.20.1",
-            "f6d68f8af914159d6e9e0187dad4c54c1f6f4453"
+            "pubdeploy 0.20.2",
+            "v0.20.2",
+            "0cda1dde96e4fb1fb967070a18b9103eb25766aa"
           ]
         ]
       },
-      "scope": "the published release v0.20.1 of pubdeploy",
+      "scope": "the published release v0.20.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "f6d68f8af914159d6e9e0187dad4c54c1f6f4453"
+          "revision": "0cda1dde96e4fb1fb967070a18b9103eb25766aa"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.20.1 was released on 2026-12-20 from commit f6d68f8af914159d6e9e0187dad4c54c1f6f4453 with these changes.",
+      "content": "pubdeploy 0.20.2 was released on 2026-12-21 from commit 0cda1dde96e4fb1fb967070a18b9103eb25766aa with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,28 @@
         ],
         "rows": [
           [
-            "added",
-            "Deploy units from main or from a release: a unit's from (main or release), release_workflow, and the reusable k8s-deploy-release.yml, which deploys only a tagged version's published wheel by its sha256 and records it as a GitHub deployment in environment live"
+            "fixed",
+            "pubrules sync --check reads the deploys lines of a deploy workflow pinned to a commit, whose version is a comment, and checks them against the units"
+          ],
+          [
+            "internal",
+            "Move to the latest pub* releases"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.1 of pubdeploy",
+      "scope": "the published release v0.20.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "f6d68f8af914159d6e9e0187dad4c54c1f6f4453"
+          "revision": "0cda1dde96e4fb1fb967070a18b9103eb25766aa"
         }
       ]
     }
   },
-  "created": "2026-12-20T00:00:00Z",
+  "created": "2026-12-21T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

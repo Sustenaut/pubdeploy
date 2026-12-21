@@ -3,8 +3,8 @@
   "corpus": {
     "domain": "pub:sha2-256:evpbp2q23ylrz26ss3rugqlmgzznfs2xrww66rfgofi7fxyr7r7a",
     "generation": {
-      "cid": "pub:sha2-256:tqxmvoc2o2gglylqpqmklcofsle2j2trfq3fsxiedosxzqihc64q",
-      "index": 42
+      "cid": "pub:sha2-256:dlhyiwffkogp6aymmjlt4al3vtiy2pxkcvyi6kv7ldk4ykqgyjaa",
+      "index": 43
     },
     "imports": {},
     "key": "pub:sha2-256:pkeuiji3cpe2uve5puqzpxfj5trk2kb4ykmhclsuc3r433knf6rq",
@@ -18,8 +18,8 @@
     ]
   },
   "publets": [
-    {"slug": "pkg.pubdeploy", "kind": "doc", "tag": "PKG-PUBDEP-11-2026", "source": "publets/pkg.pubdeploy", "cid": "pub:sha2-384:mgaldn4vaqqfdeuwk7htl7xnvg6ejfjy4nrhnezpngi3nmeezpaofxzh56ni42tuwj6ud3a5tk33e", "genesis": "pub:sha2-256:ei4vg6xgm5srlkyfahz6l4tlbejd4ntwcikzcdlweohch6iqusmq", "deps": ["pkg.pubdeploy#identity", "pkg.pubdeploy#release"]},
-    {"slug": "pkg.pubdeploy#identity", "kind": "claim", "source": "publets/pkg.pubdeploy", "cid": "pub:sha2-384:wkpzevionskwiio7pxstf4ef6qtgsw63gz2l3vg6jhol7wi2kcjhsirnxbrshtbb7eeetbjsn2dum", "genesis": "pub:sha2-256:2x5ffvmfanhclhoys7dzltf7dykhsbrbcgut5fl2ifdobcfzw4na", "deps": []},
-    {"slug": "pkg.pubdeploy#release", "kind": "claim", "source": "publets/pkg.pubdeploy", "cid": "pub:sha2-384:sxk4vpgqp7wbovedc54taqiumatf2tv5alak6y6sddrtp75b5mqcwsnhv6hu4bmny6jvd3m2v22ai", "genesis": "pub:sha2-256:i64ilzy3jytw2r4e5dddfuun2kfasm7vsz2sxmoesm7k7ngfqetq", "deps": ["pkg.pubdeploy#identity"]}
+    {"slug": "pkg.pubdeploy", "kind": "doc", "tag": "PKG-PUBDEP-11-2026", "source": "publets/pkg.pubdeploy", "cid": "pub:sha2-384:pnodah2hmz4i46ihv63nmbgkjwbnmp6wqxx4pivx4uhqwsh2bxxmlpdjmu7udzvas3akemfs4wogq", "genesis": "pub:sha2-256:ei4vg6xgm5srlkyfahz6l4tlbejd4ntwcikzcdlweohch6iqusmq", "deps": ["pkg.pubdeploy#identity", "pkg.pubdeploy#release"]},
+    {"slug": "pkg.pubdeploy#identity", "kind": "claim", "source": "publets/pkg.pubdeploy", "cid": "pub:sha2-384:gsosuq6pxyas67wlok4akmmqyu7ikoij7jxhh2gzxqzmfz6kypswdaselviemczhvyc6asxd3l2ge", "genesis": "pub:sha2-256:2x5ffvmfanhclhoys7dzltf7dykhsbrbcgut5fl2ifdobcfzw4na", "deps": []},
+    {"slug": "pkg.pubdeploy#release", "kind": "claim", "source": "publets/pkg.pubdeploy", "cid": "pub:sha2-384:twkv3ngf4kmyasuxu6t5j55deeeypojggipri3abhqvdfilmrb7osjlrgkws3vyrhrrriyo6qcbf4", "genesis": "pub:sha2-256:i64ilzy3jytw2r4e5dddfuun2kfasm7vsz2sxmoesm7k7ngfqetq", "deps": ["pkg.pubdeploy#identity"]}
   ]
 }
