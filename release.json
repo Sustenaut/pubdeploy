@@ -21,5 +21,11 @@
     "check": "pubdeploy --version"
   },
   "install": "pubrules sync writes ./pubdeploy, which runs https://github.com/Sustenaut/pubdeploy/releases/download/{tag}/pubdeploy-{version}-py3-none-any.whl by its sha256",
-  "key": "pub:sha2-256:pkeuiji3cpe2uve5puqzpxfj5trk2kb4ykmhclsuc3r433knf6rq"
+  "key": "pub:sha2-256:pkeuiji3cpe2uve5puqzpxfj5trk2kb4ykmhclsuc3r433knf6rq",
+  "keys": {
+    "schryer": [
+      "pub:sha2-256:pkeuiji3cpe2uve5puqzpxfj5trk2kb4ykmhclsuc3r433knf6rq",
+      "pub:sha2-384:fftviwxtayicjef2nx22tekcwtli4klm6lly27s3hagd6hbw5kmcdceq5z5imraxwe7bmosxkyvsq"
+    ]
+  }
 }
