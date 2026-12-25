@@ -32,6 +32,8 @@ Remove person, Put back and Resend invitation (`access-remove`, `access-restore`
 `access-resend`: `address`; who asked is PUBRULES_WALK_BY, the run's approver). Its need moves as a fulfil's does
 (checking, found, fulfilling, checking, ready), but the operation's command runs in place of
 the fulfil walk and decides: exit 0 ready, 1 failed, 2 blocked, each with what it printed.
+It may take the run's own deadline (`deadline_seconds`, which the engine gives an automatic run
+from its declaration) when that is longer than the need's fulfil budget.
 An operation the engine started by itself (`automatic`: no person approved it) must be a need
 type's own operation that the type marks read (`operate --read-only` refuses any other), so
 an automatic run never removes, restores or resends. An operation this pubdeploy does not
@@ -350,7 +352,7 @@ class Executor:
         self._post(need, "found", f"{self.operation['kind']}: {self.operation.get('address', '')}".strip(": "))
         self._post(need, "fulfilling")  # a Stop from here: _walk stops it before the command starts
         argv = [sys.executable, "-m", "pubdeploy.cli", *OPERATIONS[self.operation["kind"]](self.operation)]
-        state, said = self._walk(need, fulfil=True, argv=argv, judge=operated)
+        state, said = self._walk(need, fulfil=True, argv=argv, judge=operated, seconds=operation_seconds(self.operation, need))
         if state == "ready":
             self._post(need, "checking", said)
         self._post(need, state, said, ok=False if state == "failed" else None)
@@ -389,8 +391,11 @@ class Executor:
         self._post(need, state, said)
 
     def _walk(self, need: Need, fulfil: bool, argv: list[str] | None = None,
-              judge: Callable[[str, int, str, str], tuple[str, str]] | None = None) -> tuple[str, str]:
-        """One walk of the need, or the run's operation's command (`argv`, judged by `judge`)."""
+              judge: Callable[[str, int, str, str], tuple[str, str]] | None = None,
+              seconds: float | None = None) -> tuple[str, str]:
+        """One walk of the need, or the run's operation's command (`argv`, judged by `judge`, with
+        `seconds` in place of the need's budget)."""
+        seconds = need.seconds if seconds is None else seconds
         with self.lock:
             if need.name in self.cancelled:
                 return "stopped", "cancelled before its walk began"
@@ -398,7 +403,7 @@ class Executor:
                 return "stopped", "stopped before its walk began"
             walking = self.walking[need.name] = Walking(
                 self.spawn(argv or walk_argv(self.unit, need, fulfil, self.journal), self.root, self.env),
-                self.clock() + need.seconds + self.grace)
+                self.clock() + seconds + self.grace)
         try:
             while True:
                 ended = walking.proc.poll(self.slice)
@@ -406,7 +411,7 @@ class Executor:
                     break
                 if self.clock() >= walking.deadline:
                     walking.proc.terminate()
-                    return "failed", f"it ran past its budget of {need.seconds:g} s and {self.grace:g} s more"
+                    return "failed", f"it ran past its budget of {seconds:g} s and {self.grace:g} s more"
         finally:
             with self.lock:
                 self.walking.pop(need.name, None)
@@ -425,6 +430,16 @@ class Executor:
         elif need.stop == "shorten":
             walking.ended_by = ""  # the walk ends the step unknown, and says so itself
             walking.proc.budget()
+
+
+def operation_seconds(operation: dict[str, Any], need: Need) -> float:
+    """What the run's operation's command may take: the run's own deadline when the engine gives
+    one (`deadline_seconds`: an upgrade check restores a backup and starts the app twice, hours
+    where a fulfil takes minutes), else its need's fulfil budget. Never less than that budget."""
+    given = operation.get("deadline_seconds")
+    if isinstance(given, bool) or not isinstance(given, int | float) or given <= 0:
+        return need.seconds
+    return max(float(given), need.seconds)
 
 
 def judged(name: str, code: int, out: str, err: str) -> tuple[str, str]:
