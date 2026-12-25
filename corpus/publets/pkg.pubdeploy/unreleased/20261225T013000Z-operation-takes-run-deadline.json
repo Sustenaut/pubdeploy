@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "An operation's command (pg.database's upgrade-check) may take the run's own deadline, which the engine gives, instead of being ended at its need's 300 s fulfil budget"
-}

@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.20.2 is released as v0.20.2 from commit 0cda1dde96e4fb1fb967070a18b9103eb25766aa.",
+      "content": "pubdeploy 0.20.3 is released as v0.20.3 from commit 1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.20.2",
+            "0.20.3",
             "pubdeploy --version",
-            "pubdeploy 0.20.2",
-            "v0.20.2",
-            "0cda1dde96e4fb1fb967070a18b9103eb25766aa"
+            "pubdeploy 0.20.3",
+            "v0.20.3",
+            "1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa"
           ]
         ]
       },
-      "scope": "the published release v0.20.2 of pubdeploy",
+      "scope": "the published release v0.20.3 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "0cda1dde96e4fb1fb967070a18b9103eb25766aa"
+          "revision": "1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.20.2 was released on 2026-12-21 from commit 0cda1dde96e4fb1fb967070a18b9103eb25766aa with these changes.",
+      "content": "pubdeploy 0.20.3 was released on 2026-12-25 from commit 1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,98 @@
         ],
         "rows": [
           [
-            "fixed",
-            "pubrules sync --check reads the deploys lines of a deploy workflow pinned to a commit, whose version is a comment, and checks them against the units"
-          ],
-          [
             "internal",
             "Move to the latest pub* releases"
+          ],
+          [
+            "fixed",
+            "An operation's command (pg.database's upgrade-check) may take the run's own deadline, which the engine gives, instead of being ended at its need's 300 s fulfil budget"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.2 of pubdeploy",
+      "scope": "the published release v0.20.3 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "0cda1dde96e4fb1fb967070a18b9103eb25766aa"
+          "revision": "1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "pubdeploy 0.20.3 passed these security checks before release on 2026-12-25.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/51759848916"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "dc671f8750f54bb6c0418a476a2dfe00d7dfa1c21d34e2e1ebe94ec6898426d8"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.20.3 of pubdeploy",
+      "sources": [
+        {
+          "ref": "pubdeploy",
+          "revision": "1eb3bf2ca6157ac504f8cd01cf33e585dcef77aa"
         }
       ]
     }
   },
-  "created": "2026-12-21T00:00:00Z",
+  "created": "2026-12-25T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -93,6 +163,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }
