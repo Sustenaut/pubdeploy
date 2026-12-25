@@ -107,10 +107,18 @@ class Operated(Proc):
         super().__init__(world, name, False, argv, env)
         self.record["operation"] = True
         self.ended = world.operated
+        self.takes = world.operation_takes
 
     def poll(self, timeout: float):
+        if self.takes and time.monotonic() - self.record["start"] < self.takes:
+            time.sleep(min(timeout, 0.01))
+            return None if self.ended[0] != -15 else self.ended
         self.record["end"] = self.record["end"] or time.monotonic()
         return self.ended
+
+    def terminate(self):
+        self.ended = (-15, "", "")
+        self.takes = 0
 
 
 class World:
@@ -132,6 +140,7 @@ class World:
         self.operation: dict = {}
         self.said_exit: list[str] = []
         self.operated: tuple[int, str, str] = (0, "", "")
+        self.operation_takes = 0.0
 
     def add(self, name: str, after=(), mode="fulfil", stop="signal"):
         self.needs[name] = {"mode": mode, "grade": "auto", "stop": stop, "after": list(after)}
@@ -251,6 +260,22 @@ def last_event_says(world, said):
 @then(parsers.parse('"{a}" never moved'))
 def never_moved(world, a):
     assert world.moves(a) == ["waiting"]
+
+
+@given(parsers.parse('"{a}" has a {s:g} s budget'))
+def has_budget(world, a, s):
+    world.seconds[a] = s
+
+
+@given(parsers.parse("the run's deadline is {s:g} s"))
+def run_deadline(world, s):
+    world.operation["deadline_seconds"] = s
+
+
+@given(parsers.re(r'its command takes (?P<s>[\d.]+) s, then exits (?P<code>\d+), printing "(?P<out>[^"]*)" and "(?P<err>[^"]*)"'))
+def command_takes(world, s, code, out, err):
+    world.operation_takes = float(s)
+    world.operated = (int(code), out, err)
 
 
 @given(parsers.re(r'its command exits (?P<code>\d+), printing "(?P<out>[^"]*)" and "(?P<err>[^"]*)"'))

@@ -204,6 +204,24 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     And the command run was "operate upgrade-check ghcr.io/x/app:candidate-abc --need pg.database:postgres"
     And no walk was given --fulfil
 
+  Scenario: An operation may take the run's deadline, past its need's fulfil budget
+    An upgrade check restores a backup and starts the app twice: hours, where a fulfil takes
+    minutes. The engine gives such a run its deadline; the need's fulfil budget still bounds a walk.
+
+    Given a running run that checks ghcr.io/x/app:candidate-abc on a restored copy through the need "pg.database:postgres"
+    And "pg.database:postgres" has a 0.1 s budget
+    And the run's deadline is 2 s
+    And its command takes 0.4 s, then exits 0, printing "pg.database:postgres: ready: UPGRADE CHECK PASSED" and ""
+    When the executor walks the run
+    Then "pg.database:postgres" ended "ready"
+
+  Scenario: Without a run deadline, an operation keeps its need's fulfil budget
+    Given a running run that checks ghcr.io/x/app:candidate-abc on a restored copy through the need "pg.database:postgres"
+    And "pg.database:postgres" has a 0.1 s budget
+    And its command takes 0.4 s, then exits 0, printing "pg.database:postgres: ready: UPGRADE CHECK PASSED" and ""
+    When the executor walks the run
+    Then "pg.database:postgres" ended "failed", saying "it ran past its budget of 0.1 s"
+
   Scenario: An automatic upgrade-check asks operate to refuse any operation its need type does not mark read
     Given a running run that checks ghcr.io/x/app:candidate-abc on a restored copy through the need "pg.database:postgres"
     And no person approved it: the engine started it by itself
