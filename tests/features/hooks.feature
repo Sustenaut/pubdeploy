@@ -8,6 +8,7 @@ Feature: What pubrules calls of pubdeploy (hooks.py), and that pubdeploy imports
       | group          | hook                  |
       | sustenaut.sync | pubdeploy.hooks:check |
       | sustenaut.bump | pubdeploy.hooks:bump  |
+      | sustenaut.jobs | pubdeploy.jobs:jobs   |
 
   Scenario: Pubdeploy imports nothing of pubrules
     When every module of pubdeploy is imported with pubrules blocked
