@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The hook `sustenaut.jobs`: a service's deploys that a person can start (its deploy workflow again, or a released version through its release workflow), declared once for `pubrules jobs` and for a console that offers them"
+}

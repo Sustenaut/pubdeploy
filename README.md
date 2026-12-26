@@ -25,8 +25,7 @@ every run:
 
 ## What pubrules calls
 
-pubrules imports nothing of pubdeploy. It loads two entry-point groups, both
-pubdeploy's:
+pubrules imports nothing of pubdeploy. It loads three entry-point groups:
 
 - **`sustenaut.sync`**, `check(root, config, check) -> (lines, failed)`:
   `pubrules sync` calls it after its own work, and `--check` fails when it
@@ -42,6 +41,11 @@ pubdeploy's:
   workflows to the pubdeploy that `deploy.providers` names, and rewrites a
   caller of k8s-deploy.yml still started by `push` to `workflow_run`.
   `pubdeploy bump` runs it alone.
+- **`sustenaut.jobs`**, `jobs(config, workflows) -> jobs`: the deploys a person can
+  start, for `pubrules jobs` and for a console that offers them. `deploy-again` runs the
+  workflow that calls k8s-deploy.yml, at the commit main is at; `deploy-live` runs the
+  release workflow with a version released already. It reads pubrules.json and the
+  workflows' texts alone, so a service can ask it of a repository it has not cloned.
 
 ## Deploying a service to k3s
 
