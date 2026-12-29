@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "k8s-deploy.yml records each deploy as a GitHub deployment of its commit, with the image's digest, and deploys the image by that digest; its caller needs `deployments: write`, which the bump adds"
+}

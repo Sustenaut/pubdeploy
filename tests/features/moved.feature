@@ -64,7 +64,7 @@ Feature: The checks of pubdeploy's code that were in pubrules's test_deploy_sync
     When the trigger of "deploy.yml" is checked
     Then the result is:
       """
-      ["deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested, and a walk runs it by hand: under on, have\n  workflow_run: { workflows: [main], types: [completed], branches: [main] }\n  workflow_dispatch: {}\nand\npermissions: { actions: read, contents: read, packages: write }"]
+      ["deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested and records each deploy, and a walk runs it by hand: under on, have\n  workflow_run: { workflows: [main], types: [completed], branches: [main] }\n  workflow_dispatch: {}\nand\npermissions: { actions: read, contents: read, deployments: write, packages: write }"]
       """
 
   Scenario: Where pubrules sync writes ci.yml, a deploy follows the workflow named ci
@@ -95,7 +95,7 @@ Feature: The checks of pubdeploy's code that were in pubrules's test_deploy_sync
     When the trigger of ".github/workflows/deploy.yml" is checked
     Then the result is:
       """
-      ["deploy: .github/workflows/deploy.yml calls k8s-deploy.yml, which deploys what a run of ci tested, and a walk runs it by hand: under on, have\n  workflow_run: { workflows: [ci], types: [completed], branches: [main] }\n  workflow_dispatch: {}\nand\npermissions: { actions: read, contents: read, packages: write }"]
+      ["deploy: .github/workflows/deploy.yml calls k8s-deploy.yml, which deploys what a run of ci tested and records each deploy, and a walk runs it by hand: under on, have\n  workflow_run: { workflows: [ci], types: [completed], branches: [main] }\n  workflow_dispatch: {}\nand\npermissions: { actions: read, contents: read, deployments: write, packages: write }"]
       """
     When the trigger of ".github/workflows/deploy.yml" is rewritten
     And the trigger of ".github/workflows/deploy.yml" is checked
@@ -111,7 +111,7 @@ Feature: The checks of pubdeploy's code that were in pubrules's test_deploy_sync
       on:
         workflow_run: { workflows: [main], types: [completed], branches: [main] }
         workflow_dispatch: {}
-      permissions: { actions: read, contents: read, packages: write }
+      permissions: { actions: read, contents: read, deployments: write, packages: write }
       jobs:
         deploy:
           uses: example-org/pubdeploy/.github/workflows/k8s-deploy.yml@v0.1.0
@@ -123,6 +123,54 @@ Feature: The checks of pubdeploy's code that were in pubrules's test_deploy_sync
       """
     When the trigger of ".github/workflows/deploy.yml" is checked
     Then the result is "[]"
+
+  Scenario: A deploy that can't record itself is named, and the move of the pin mends it
+    A called workflow that asks for more than its caller gives does not start.
+    Given a scratch directory
+    And a file "deploy.yml" holding:
+      """
+      name: deploy
+      on:
+        workflow_run: { workflows: [main], types: [completed], branches: [main] }
+        workflow_dispatch: {}
+      permissions:
+        actions: read
+        contents: read
+        packages: write
+
+      jobs:
+        deploy:
+          uses: example-org/pubdeploy/.github/workflows/k8s-deploy.yml@v0.1.0
+          with:
+            image: ghcr.io/example-org/example
+            deploys: |
+              k8s example
+          secrets: inherit
+      """
+    When the trigger of "deploy.yml" is rewritten
+    And the trigger of "deploy.yml" is checked
+    Then the result is "[]"
+    And the file "deploy.yml" holds:
+      """
+      name: deploy
+      on:
+        workflow_run: { workflows: [main], types: [completed], branches: [main] }
+        workflow_dispatch: {}
+      permissions:
+        actions: read
+        contents: read
+        deployments: write
+        packages: write
+
+      jobs:
+        deploy:
+          uses: example-org/pubdeploy/.github/workflows/k8s-deploy.yml@v0.1.0
+          with:
+            image: ghcr.io/example-org/example
+            deploys: |
+              k8s example
+          secrets: inherit
+      """
 
   Scenario: The trigger rewrite satisfies the check
     Given a scratch directory
@@ -158,6 +206,7 @@ Feature: The checks of pubdeploy's code that were in pubrules's test_deploy_sync
       permissions:
         actions: read
         contents: read
+        deployments: write
         packages: write
       jobs:
         deploy:
@@ -201,6 +250,7 @@ Feature: The checks of pubdeploy's code that were in pubrules's test_deploy_sync
       permissions:
         actions: read
         contents: read
+        deployments: write
         packages: write
       jobs:
         deploy:

@@ -9,7 +9,7 @@
 #   on:
 #     workflow_run: { workflows: [main], types: [completed], branches: [main] }
 #     workflow_dispatch: {}
-#   permissions: { actions: read, contents: read, packages: write }
+#   permissions: { actions: read, contents: read, deployments: write, packages: write }
 #   jobs:
 #     deploy:
 #       uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@<commit> # vX.Y.Z
@@ -40,6 +40,11 @@
 # `environment` (server), so a public repository can keep these to main; secrets
 # set on the repository instead reach it too. Without SUSTENAUT_SERVER the image
 # is built and pushed, and nothing is deployed.
+#
+# Each deploy is recorded as a GitHub deployment of its commit, in the environment
+# `record` names, with the task deploy:<unit> and the commit and the image's digest
+# in its payload. The newest one of a unit that succeeded says what the unit runs,
+# which a run's commit does not: a run can end well and deploy nothing.
 #
 # A unit deploys one run at a time (concurrency deploy-<unit>), so a caller sets no
 # concurrency group of its own named that way.
@@ -72,6 +77,10 @@ on:
         description: The environment the deploy job runs in.
         type: string
         default: server
+      record:
+        description: The environment each unit's deploys are recorded in, as GitHub deployments. Never that of k8s-deploy-release.yml (live), whose records are released versions.
+        type: string
+        default: main
       require:
         description: The workflows, by name and space-separated, that must have passed on a push of the commit before it deploys; a name starting with ? only where the repository has it.
         type: string
@@ -171,6 +180,7 @@ jobs:
       packages: write
     outputs:
       deploys: ${{ steps.deploys.outputs.deploys }}
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ needs.ready.outputs.sha }}', persist-credentials: false }
@@ -210,7 +220,9 @@ jobs:
           IMAGE: ${{ inputs.image }}:${{ needs.ready.outputs.sha }}
         run: ${{ inputs.check }}
 
+      # The digest names the very image: a tag can be pushed again.
       - name: Push the image
+        id: push
         env:
           IMAGE: ${{ inputs.image }}:${{ needs.ready.outputs.sha }}
           TOKEN: ${{ github.token }}
@@ -218,6 +230,10 @@ jobs:
         run: |
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker push "$IMAGE"
+          digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE" |
+            sed -n "s|^${IMAGE%:*}@||p" | head -n 1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::$IMAGE was pushed, and has no digest: '$digest'"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: deploy ${{ matrix.unit }}
@@ -226,6 +242,7 @@ jobs:
     environment: ${{ inputs.environment }}
     permissions:
       contents: read
+      deployments: write
     strategy:
       fail-fast: false
       matrix:
@@ -242,7 +259,8 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
           SHA: ${{ needs.ready.outputs.sha }}
-        run: kustomize edit set image "${IMAGE}=${IMAGE}:${SHA}"
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: kustomize edit set image "${IMAGE}=${IMAGE}:${SHA}@${DIGEST}"
 
       - name: Prepare the overlay
         if: inputs.render != ''
@@ -256,10 +274,11 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
           SHA: ${{ needs.ready.outputs.sha }}
+          DIGEST: ${{ needs.build.outputs.digest }}
           OUT: ${{ runner.temp }}/${{ matrix.unit }}.yaml
         run: |
           kustomize build . > "$OUT"
-          grep -q "${IMAGE}:${SHA}" "$OUT" || { echo "::error::$OUT does not use ${IMAGE}:${SHA}"; exit 1; }
+          grep -q "${IMAGE}:${SHA}@${DIGEST}" "$OUT" || { echo "::error::$OUT does not use ${IMAGE}:${SHA}@${DIGEST}"; exit 1; }
 
       # Inside the unit's concurrency group: a commit the default branch has moved
       # on from is not deployed over a newer one, whose own run deploys it. A
@@ -291,7 +310,27 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Record the deployment
+        id: record
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RECORD: ${{ inputs.record }}
+          UNIT: ${{ matrix.unit }}
+          SHA: ${{ needs.ready.outputs.sha }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$DIGEST" \
+            '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
+              payload: {unit: $unit, commit: $sha, digest: $digest}, description: ($sha[:7] + " to " + $unit)}' |
+            gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+          gh api -X POST "repos/$REPO/deployments/$id/statuses" -f state=in_progress >/dev/null
+          echo "Recorded deployment $id of $SHA to $UNIT."
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to the server
+        id: deploy
         if: steps.gate.outputs.deploy == 'true'
         uses: Sustenaut/pubdeploy/actions/deploy-ssh@690a711045e384ad84faf3d6cebbdcd3c75dc739 # v0.20.4
         with:
@@ -302,3 +341,18 @@ jobs:
           known-hosts: ${{ vars.SUSTENAUT_KNOWN_HOSTS }}
           tailscale-oauth-client-id: ${{ secrets.TS_GH_OAUTH_CLIENT_ID }}
           tailscale-oauth-secret: ${{ secrets.TS_GH_OAUTH_SECRET }}
+
+      # auto_inactive off: a success would mark the environment's earlier deployments
+      # inactive, another unit's too, and what ran before could not be told.
+      - name: Mark the deployment
+        if: always() && steps.record.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ID: ${{ steps.record.outputs.id }}
+          PASSED: ${{ steps.deploy.outcome == 'success' }}
+        run: |
+          state=failure
+          [[ "$PASSED" == true ]] && state=success
+          gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" -F auto_inactive=false >/dev/null
+          echo "Deployment $ID: $state."

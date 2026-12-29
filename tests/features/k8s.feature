@@ -87,3 +87,39 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When the deploy gate runs for a "workflow_dispatch"
     Then it succeeds
     And the gate deploys
+
+  Scenario: The image is deployed by the digest its push gave
+    Given the pushed image has the digests "ghcr.io/example/other@sha256:{b}, ghcr.io/example/app@sha256:{a}"
+    When the image "ghcr.io/example/app" is pushed
+    Then it succeeds
+    And the push gives the digest "sha256:{a}"
+    When I parse the workflow "k8s-deploy.yml"
+    Then its deploy job sets the image to the commit's tag and that digest, and looks for both in what it rendered
+
+  Scenario: A push that gives no digest deploys nothing
+    Given the pushed image has the digests "ghcr.io/example/other@sha256:{b}"
+    When the image "ghcr.io/example/app" is pushed
+    Then it fails
+    And it prints "was pushed, and has no digest"
+
+  Scenario: A deploy is recorded before it starts, with its commit and its image
+    When the deploy of the unit "example" is recorded in "main"
+    Then it succeeds
+    And GitHub was given a deployment of the commit to "main", with the task "deploy:example" and the commit and digest in its payload
+    And the deployment's states are "in_progress"
+
+  Scenario Outline: The record says how the deploy ended, and leaves the earlier ones as they were
+    When the recorded deploy ends in "<outcome>"
+    Then it succeeds
+    And the deployment's states are "<state>", none making an earlier one inactive
+
+    Examples:
+      | outcome   | state   |
+      | success   | success |
+      | failure   | failure |
+      | cancelled | failure |
+
+  Scenario: Only a deploy that happens is recorded
+    When I parse the workflow "k8s-deploy.yml"
+    Then its deploy job records after the gate and before the deploy, and only when the gate deploys
+    And it marks the record however the deploy ends

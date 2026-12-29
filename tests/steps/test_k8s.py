@@ -119,7 +119,7 @@ def deploy_job(workflow):
     assert job["environment"] == "${{ inputs.environment }}"
     assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.build.outputs.deploys) }}"
     assert job["concurrency"] == {"group": "deploy-${{ matrix.unit }}", "cancel-in-progress": False}
-    assert job["permissions"] == {"contents": "read"}
+    assert job["permissions"] == {"contents": "read", "deployments": "write"}
 
 
 @then("it deploys only when SUSTENAUT_SERVER is set and the unit's variable, if any, is on")
@@ -197,6 +197,13 @@ FAKE_GH = f"""#!{sys.executable}
 import json, os, subprocess, sys
 state = json.load(open(os.environ["FAKE_GH"]))
 args = [a for a in sys.argv[2:] if a != "--paginate"]
+if args[:2] == ["-X", "POST"]:
+    given = json.load(sys.stdin) if "--input" in args else dict(a.split("=", 1) for a in args if "=" in a)
+    with open(os.environ["FAKE_GH"] + ".posts", "a") as posts:
+        posts.write(json.dumps([args[2], given]) + "\\n")
+    if "--input" in args:
+        print(7)
+    sys.exit()
 endpoint, jq = args[0], args[args.index("--jq") + 1]
 if endpoint.endswith("/actions/workflows"):
     answer = {{"workflows": [{{"name": n}} for n in state["workflows"]]}}
@@ -316,3 +323,97 @@ def deploys_now(tmp_path):
 @then("the gate does not deploy")
 def does_not_deploy(tmp_path):
     assert output(tmp_path) == "", output(tmp_path)
+
+
+DIGESTS = {"{a}": "a" * 64, "{b}": "b" * 64}
+DIGEST = "sha256:" + "a" * 64
+
+
+def spelled(text):
+    for short, digest in DIGESTS.items():
+        text = text.replace(short, digest)
+    return text
+
+
+@given(parsers.parse('the pushed image has the digests "{digests}"'))
+def pushed_digests(gh, digests):
+    (gh["bin"] / "docker").write_text("#!/bin/sh\ncase $1 in inspect) printf '%s\\n' " +
+                                      " ".join(spelled(digests).split(", ")) + ";; login) cat >/dev/null;; esac\n")
+    (gh["bin"] / "docker").chmod(0o755)
+
+
+@when(parsers.parse('the image "{image}" is pushed'), target_fixture="result")
+def push(ctx, tmp_path, monkeypatch, gh, image):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("build", "Push the image"),
+                      {"IMAGE": f"{image}:{SHA}", "TOKEN": "t", "ACTOR": "someone"})
+
+
+@then(parsers.parse('the push gives the digest "{digest}"'))
+def push_gives(tmp_path, digest):
+    assert output(tmp_path) == f"digest={spelled(digest)}\n", output(tmp_path)
+
+
+@then("its deploy job sets the image to the commit's tag and that digest, and looks for both in what it rendered")
+def by_digest(workflow):
+    assert workflow["data"]["jobs"]["build"]["outputs"]["digest"] == "${{ steps.push.outputs.digest }}"
+    named = {s.get("name"): s for s in steps(workflow, "deploy")}
+    for name in ("Set the image", "Render the manifests"):
+        assert named[name]["env"]["DIGEST"] == "${{ needs.build.outputs.digest }}", name
+        assert "${IMAGE}:${SHA}@${DIGEST}" in named[name]["run"], name
+
+
+def posts(tmp_path):
+    return [json.loads(line) for line in (tmp_path / "gh.json.posts").read_text().splitlines()]
+
+
+@when(parsers.parse('the deploy of the unit "{unit}" is recorded in "{record}"'), target_fixture="result")
+def record(ctx, tmp_path, monkeypatch, gh, unit, record):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Record the deployment"),
+                      {"RECORD": record, "UNIT": unit, "SHA": SHA, "DIGEST": DIGEST})
+
+
+@then(parsers.parse('GitHub was given a deployment of the commit to "{record}", with the task "{task}" and the commit '
+                    'and digest in its payload'))
+def recorded(tmp_path, record, task):
+    path, given = posts(tmp_path)[0]
+    assert path == "repos/example/service/deployments"
+    assert (given["ref"], given["environment"], given["task"]) == (SHA, record, task)
+    assert given["payload"] == {"unit": task.partition(":")[2], "commit": SHA, "digest": DIGEST}
+    assert given["auto_merge"] is False and given["required_contexts"] == []
+    assert output(tmp_path) == "id=7\n"
+
+
+@when(parsers.parse('the recorded deploy ends in "{outcome}"'), target_fixture="result")
+def recorded_ends(ctx, tmp_path, monkeypatch, gh, outcome):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Mark the deployment"),
+                      {"ID": "7", "PASSED": str(outcome == "success").lower()})
+
+
+def states(tmp_path):
+    return [given for path, given in posts(tmp_path) if path == "repos/example/service/deployments/7/statuses"]
+
+
+@then(parsers.re(r'the deployment\'s states are "(?P<said>[^"]+)"$'))
+def states_are(tmp_path, said):
+    assert ", ".join(s["state"] for s in states(tmp_path)) == said
+
+
+@then(parsers.parse('the deployment\'s states are "{said}", none making an earlier one inactive'))
+def states_keep(tmp_path, said):
+    states_are(tmp_path, said)
+    assert all(s["auto_inactive"] == "false" for s in states(tmp_path))
+
+
+@then("its deploy job records after the gate and before the deploy, and only when the gate deploys")
+def records_once(workflow):
+    names = [s.get("name") for s in steps(workflow, "deploy")]
+    order = [names.index(n) for n in ("Is it deployed?", "Record the deployment", "Deploy to the server", "Mark the deployment")]
+    assert order == sorted(order)
+    assert steps(workflow, "deploy")[order[1]]["if"] == "steps.gate.outputs.deploy == 'true'"
+
+
+@then("it marks the record however the deploy ends")
+def marks_always(workflow):
+    mark = next(s for s in steps(workflow, "deploy") if s.get("name") == "Mark the deployment")
+    assert mark["if"] == "always() && steps.record.outputs.id != ''"
+    assert mark["env"]["PASSED"] == "${{ steps.deploy.outcome == 'success' }}"

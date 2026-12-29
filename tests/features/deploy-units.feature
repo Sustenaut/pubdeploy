@@ -78,13 +78,13 @@ Feature: A deploy block's units, each walked and journaled on its own
   Scenario: A deploy started by push names the two lines to change
     Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other", on push
     When I check the workflow against the units
-    Then the only problem starts "deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested, and a walk runs it by hand: under on, have"
-    And the problem names "workflow_run: { workflows: [main], types: [completed], branches: [main] }", "workflow_dispatch: {}" and "permissions: { actions: read, contents: read, packages: write }"
+    Then the only problem starts "deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested and records each deploy, and a walk runs it by hand: under on, have"
+    And the problem names "workflow_run: { workflows: [main], types: [completed], branches: [main] }", "workflow_dispatch: {}" and "permissions: { actions: read, contents: read, deployments: write, packages: write }"
 
   Scenario: A deploy the gate's fulfil cannot run by hand names the lines too
     Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other", on workflow_run alone
     When I check the workflow against the units
-    Then the only problem starts "deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested, and a walk runs it by hand"
+    Then the only problem starts "deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested and records each deploy, and a walk runs it by hand"
 
   Scenario: A unit from release is a deploys line of the release workflow, not of the deploy workflow
     Given the unit "other" is from "release"
