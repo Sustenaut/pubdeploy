@@ -230,6 +230,20 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     Then it exits 0
     And the command run was "operate upgrade-check ghcr.io/x/app:candidate-abc --need pg.database:postgres --read-only"
 
+  Scenario Outline: A drill runs as the need type's own operation, read-only whoever started it
+    Given a running run that restores the backup to latest through the need "pg.database:postgres"
+    And <started>
+    And its command exits 0, printing "pg.database:postgres: ready: DRILL PASSED" and ""
+    When the executor walks the run
+    Then it exits 0
+    And "pg.database:postgres" ended "ready"
+    And the command run was "operate drill latest --need pg.database:postgres --read-only"
+
+    Examples:
+      | started                                                 |
+      | a person started it                                     |
+      | no person approved it: the engine started it by itself  |
+
   Scenario: An automatic run never removes, restores or resends
     Given a running run that removes anna@example.org by owner@example.eu through the need "auth.access:team"
     And no person approved it: the engine started it by itself

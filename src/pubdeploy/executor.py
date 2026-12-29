@@ -79,10 +79,12 @@ OPERATIONS: dict[str, Callable[[dict[str, Any]], list[str]]] = {
     # A need type's own operation (pubdeploy operate): pg.database's upgrade-check of a candidate image.
     "upgrade-check": lambda op: ["operate", "upgrade-check", str(op["address"]), "--need", str(op["need"]),
                                  *(["--read-only"] if op.get("automatic") else [])],
+    # pg.database's drill of a backup. A person starts one with no plan to approve, so it is read-only for them too.
+    "drill": lambda op: ["operate", "drill", str(op["address"]), "--need", str(op["need"]), "--read-only"],
 }
 # The operations an automatic run (one no person approved) may carry: those whose command refuses,
 # given --read-only, any the need type does not mark read.
-AUTOMATIC = {"upgrade-check"}
+AUTOMATIC = {"upgrade-check", "drill"}
 KNOWN = {"ready": "ready", "missing": "found", "drift": "found", "blocked": "blocked", "unknown": "unknown"}
 
 
