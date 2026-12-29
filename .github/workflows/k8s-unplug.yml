@@ -1,0 +1,194 @@
+# Runs one unplug experiment on a staging service: takes one thing away from it for a
+# few minutes, watches, and gives it back (README, "Unplugging things in staging").
+#
+#   on:
+#     workflow_dispatch:
+#       inputs:
+#         experiment: { description: The experiment, type: choice, options: [ingest-pod], required: true }
+#   permissions: { actions: read, contents: read }
+#   jobs:
+#     unplug:
+#       uses: Sustenaut/pubdeploy/.github/workflows/k8s-unplug.yml@<commit> # vX.Y.Z
+#       with:
+#         unit: example-staging
+#         experiment: experiments/${{ inputs.experiment }}.json
+#       secrets: inherit
+#
+# Only a person starts it, on the default branch, and only a unit whose name ends in
+# -staging is taken. A person must then approve the run in the environment `approval`,
+# which must have required reviewers: an environment nobody made would let every run
+# through, so that is checked.
+#
+# The experiment itself runs in the cluster, as two Jobs this applies with the unit's
+# own deploy command. This workflow holds the unit's deploy lock (concurrency
+# deploy-<unit>) and reads. When it is cancelled or its runner is lost, the cut is still
+# undone at its time, but the lock is gone: a waiting deploy starts, and its new pod has
+# the cut until then.
+#
+# It refuses to start while the workflow `live` names has a run that isn't over. It
+# can't see a release wave: whoever starts it looks.
+name: k8s-unplug
+
+on:
+  workflow_call:
+    inputs:
+      unit:
+        description: The unit, as the server's program deploys it; its name ends in -staging.
+        type: string
+        required: true
+      experiment:
+        description: The experiment's file in the repository, such as experiments/ingest-pod.json.
+        type: string
+        required: true
+      live:
+        description: The workflow file that deploys to live, whose runs must be over.
+        type: string
+        default: deploy-live.yml
+      approval:
+        description: The environment in which a person approves each run; it must have required reviewers.
+        type: string
+        default: unplug
+      environment:
+        description: The environment with the server's secrets.
+        type: string
+        default: server
+    secrets:
+      SUSTENAUT_DEPLOY_SSH_KEY:
+        required: true
+      TS_GH_OAUTH_CLIENT_ID:
+        required: false
+      TS_GH_OAUTH_SECRET:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Before anybody is asked: could this run at all?
+  may:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Refuse what may not run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          UNIT: ${{ inputs.unit }}
+          APPROVAL: ${{ inputs.approval }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$EVENT" == workflow_dispatch ]] || fail "only a person starts an experiment, not $EVENT"
+          [[ "$REF" == "refs/heads/$BRANCH" ]] || fail "an experiment runs from $BRANCH, not from $REF"
+          [[ "$UNIT" =~ ^[a-z][a-z0-9-]{0,22}-staging$ ]] || fail "'$UNIT' is not a staging unit"
+          [[ "$APPROVAL" =~ ^[A-Za-z0-9_-]+$ ]] || fail "approval: '$APPROVAL' is not an environment's name"
+          reviewers=$(gh api "repos/$REPO/environments/$APPROVAL" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length') ||
+            fail "the environment $APPROVAL can't be read: make it, with a required reviewer"
+          (( reviewers > 0 )) || fail "the environment $APPROVAL has no required reviewer, so nobody would be asked"
+
+  approved:
+    needs: may
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.approval }}
+    permissions: {}
+    steps:
+      - run: echo "Approved."
+
+  unplug:
+    needs: approved
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ inputs.environment }}
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: deploy-${{ inputs.unit }}
+      cancel-in-progress: false
+    env:
+      RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+      UNIT: ${{ inputs.unit }}
+    steps:
+      # A re-run of this job alone would not ask the person again: `approved` has passed.
+      - name: Refuse a re-run
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          [[ "$ATTEMPT" == 1 ]] || { echo "::error::an approval is for one run: start the experiment anew"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: 0.12.18, enable-cache: false }
+
+      - name: Refuse while live is being deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LIVE: ${{ inputs.live }}
+        run: |
+          [[ "$LIVE" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]] || { echo "::error::live: '$LIVE' is not a workflow's file"; exit 1; }
+          going=$(gh api "repos/$REPO/actions/workflows/$LIVE/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed") | .html_url] | join(" ")')
+          [[ -z "$going" ]] || { echo "::error::a deploy to live isn't over: $going"; exit 1; }
+
+      # The plan's clock starts here, so nothing slow comes between this and the deploy.
+      - name: Join the tailnet
+        env:
+          HAS_TAILNET: ${{ secrets.TS_GH_OAUTH_CLIENT_ID != '' }}
+        if: env.HAS_TAILNET == 'true'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_GH_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_GH_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Make the two Jobs
+        id: jobs
+        env:
+          EXPERIMENT: ${{ inputs.experiment }}
+          OUT: ${{ runner.temp }}/unplug.yaml
+        run: ./pubdeploy unplug render "$EXPERIMENT" --unit "$UNIT" --run "$RUN" > "$OUT"
+
+      - name: Start them
+        uses: Sustenaut/pubdeploy/actions/deploy-ssh@690a711045e384ad84faf3d6cebbdcd3c75dc739 # v0.20.4
+        with:
+          command: ${{ inputs.unit }}
+          input: ${{ runner.temp }}/unplug.yaml
+          deploy-key: ${{ secrets.SUSTENAUT_DEPLOY_SSH_KEY }}
+          target: deploy@${{ vars.SUSTENAUT_SERVER }}
+          known-hosts: ${{ vars.SUSTENAUT_KNOWN_HOSTS }}
+
+      # Even when the step before failed: the Jobs may have been applied all the same.
+      - name: Follow the experiment
+        if: ${{ !cancelled() && steps.jobs.outcome == 'success' }}
+        env:
+          SERVER: ${{ vars.SUSTENAUT_SERVER }}
+          KNOWN_HOSTS: ${{ vars.SUSTENAUT_KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.SUSTENAUT_DEPLOY_SSH_KEY }}
+        run: |
+          ssh_dir="$RUNNER_TEMP/unplug-ssh"
+          install -m 700 -d "$ssh_dir"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          chmod 600 "$ssh_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset DEPLOY_KEY
+          kubectl="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes deploy@$SERVER $UNIT kubectl-read"
+          set -o pipefail
+          ./pubdeploy unplug follow --unit "$UNIT" --run "$RUN" --kubectl "$kubectl" | tee unplug.jsonl
+
+      - name: Keep what it said
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unplug-${{ env.RUN }}
+          path: unplug.jsonl
+          if-no-files-found: ignore
+          retention-days: 90
