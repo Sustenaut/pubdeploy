@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.20.4 is released as v0.20.4 from commit 80152b9032ba5761242d48cd3d54c214bd8b8774.",
+      "content": "pubdeploy 0.20.5 is released as v0.20.5 from commit 0d8d46811a0c73690f7b509e91ce100f8c261209.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.20.4",
+            "0.20.5",
             "pubdeploy --version",
-            "pubdeploy 0.20.4",
-            "v0.20.4",
-            "80152b9032ba5761242d48cd3d54c214bd8b8774"
+            "pubdeploy 0.20.5",
+            "v0.20.5",
+            "0d8d46811a0c73690f7b509e91ce100f8c261209"
           ]
         ]
       },
-      "scope": "the published release v0.20.4 of pubdeploy",
+      "scope": "the published release v0.20.5 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "80152b9032ba5761242d48cd3d54c214bd8b8774"
+          "revision": "0d8d46811a0c73690f7b509e91ce100f8c261209"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.20.4 was released on 2026-12-26 from commit 80152b9032ba5761242d48cd3d54c214bd8b8774 with these changes.",
+      "content": "pubdeploy 0.20.5 was released on 2026-12-29 from commit 0d8d46811a0c73690f7b509e91ce100f8c261209 with these changes.",
       "data": {
         "columns": [
           {
@@ -62,24 +62,24 @@
           ],
           [
             "added",
-            "The hook `sustenaut.jobs`: a service's deploys that a person can start (its deploy workflow again, or a released version through its release workflow), declared once for `pubrules jobs` and for a console that offers them"
+            "The executor carries the operation drill, pg.database's restore of the newest backup, for a run the engine or a person started, always as operate --read-only"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.4 of pubdeploy",
+      "scope": "the published release v0.20.5 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "80152b9032ba5761242d48cd3d54c214bd8b8774"
+          "revision": "0d8d46811a0c73690f7b509e91ce100f8c261209"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubdeploy 0.20.4 passed these security checks before release on 2026-12-26.",
+      "content": "pubdeploy 0.20.5 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -111,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52009299833"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52602818292"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "d1ec312f7cf42e788a58683c66869b8892bc50f3334a5543ea529fdc6c630732"
+            "8b636dcb0628800e309f0ab7cd5593617bc54b39a17ec17ba575415587c252b1"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "80152b9032ba5761242d48cd3d54c214bd8b8774"
+            "0d8d46811a0c73690f7b509e91ce100f8c261209"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "80152b9032ba5761242d48cd3d54c214bd8b8774"
+            "0d8d46811a0c73690f7b509e91ce100f8c261209"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.4 of pubdeploy",
+      "scope": "the published release v0.20.5 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "80152b9032ba5761242d48cd3d54c214bd8b8774"
+          "revision": "0d8d46811a0c73690f7b509e91ce100f8c261209"
         }
       ]
     }
   },
-  "created": "2026-12-26T00:00:00Z",
+  "created": "2026-12-29T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
