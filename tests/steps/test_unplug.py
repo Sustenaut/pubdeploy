@@ -425,7 +425,7 @@ def timer_runs(world):
 def started(world, part, capsys):
     path = world.tmp / "plan.json"
     path.write_text(json.dumps({"experiment": world.experiment, "run": "77-1", "start": START}))
-    world.code = unplug.main([part, str(path)], world, world.url, account(world))
+    world.code = unplug.main([part], world, world.url, account(world), path)
     world.lines += [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
@@ -438,7 +438,8 @@ def many_changes(world, count):
 
 
 @when(parsers.parse('I render it for "{unit}" as the run "{run}"'))
-def render(world, unit, run, capsys):
+def render(world, unit, run, capsys, monkeypatch):
+    monkeypatch.chdir(world.tmp)
     path = world.tmp / "experiment.json"
     path.write_text(json.dumps(world.experiment))
     world.code = unplug_jobs.main(["render", str(path), "--unit", unit, "--run", run])
@@ -577,7 +578,7 @@ def as_unplug(made, name):
         spec = made[part]["spec"]["template"]["spec"]
         assert spec["serviceAccountName"] == name and spec["securityContext"]["runAsNonRoot"] is True
         assert spec["volumes"][0]["configMap"]["name"] == made["config"]["metadata"]["name"]
-        assert spec["containers"][0]["command"][-3:] == ["/unplug/unplug.py", part, "/unplug/plan.json"]
+        assert spec["containers"][0]["command"][-2:] == ["/unplug/unplug.py", part]
 
 
 @then("the plan in the ConfigMap is one the program accepts")

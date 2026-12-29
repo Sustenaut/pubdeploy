@@ -30,6 +30,7 @@ from typing import Any, Callable
 import yaml
 
 from . import unplug
+from .config import confined
 
 # Not the service's own image, which may be what is broken: python:3.14-slim.
 IMAGE = "python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
@@ -39,7 +40,7 @@ EXITS = {"as expected": 0, "not as expected": 1}
 def job(plan: dict, part: str, spec: dict, restart: str) -> dict:
     labels = {unplug.RUN: plan["run"], unplug.PART: part}
     container = {
-        "name": "unplug", "image": IMAGE, "command": ["python3", "-I", "-u", "/unplug/unplug.py", part, "/unplug/plan.json"],
+        "name": "unplug", "image": IMAGE, "command": ["python3", "-I", "-u", "/unplug/unplug.py", part],
         "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "128Mi"}},
         "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                             "capabilities": {"drop": ["ALL"]}},
@@ -107,7 +108,7 @@ def follow(run: str, read: Callable[[list[str]], dict], sleep: Callable[[float],
 
 def load(path: Path) -> dict:
     try:
-        return unplug.checked(json.loads(path.read_text(encoding="utf-8")))
+        return unplug.checked(json.loads(confined(path, "the experiment's file").read_text(encoding="utf-8")))
     except (OSError, json.JSONDecodeError, unplug.Wrong) as e:
         raise unplug.Wrong(f"{path}: {e}") from e
 

@@ -1,8 +1,10 @@
 """What an unplug experiment runs inside the cluster: it takes one thing away from a
 staging service for a few minutes, watches, and gives it back.
 
-    python3 unplug.py undo PLAN     the way back: at the plan's end time, undo the cut
-    python3 unplug.py run PLAN      the experiment
+    python3 unplug.py undo     the way back: at the plan's end time, undo the cut
+    python3 unplug.py run      the experiment
+
+The plan is plan.json, beside this file.
 
 `pubdeploy unplug render` makes the two Jobs, which carry this file and the plan. The
 file needs nothing but Python, and reaches Kubernetes with its pod's own token.
@@ -41,6 +43,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -180,6 +183,11 @@ def fetch(url: str, timeout: float = 10, headers: dict[str, str] | None = None) 
     return ask(urllib.request.Request(url, headers=headers or {}), timeout)
 
 
+def segment(name: str) -> str:
+    """A name as one step of an address, whatever is in it."""
+    return urllib.parse.quote(name, safe="")
+
+
 class Cluster:
     """The Kubernetes API, for one namespace."""
 
@@ -195,7 +203,7 @@ class Cluster:
     def call(self, method: str, path: str, body: Any = None, kind: str = "application/json") -> tuple[int, dict]:
         # The token is read each time: Kubernetes changes it.
         request = urllib.request.Request(
-            self.server + path.replace("NS", self.namespace, 1), method=method,
+            self.server + path.replace("NS", segment(self.namespace), 1), method=method,
             data=None if body is None else json.dumps(body).encode(),
             headers={"Authorization": f"Bearer {(self.account / 'token').read_text().strip()}",
                      "Accept": "application/json", "Content-Type": kind})
@@ -213,7 +221,7 @@ class Cluster:
         return data
 
     def deployment(self, name: str) -> dict:
-        return self.read(f"/apis/apps/v1/namespaces/NS/deployments/{name}")
+        return self.read(f"/apis/apps/v1/namespaces/NS/deployments/{segment(name)}")
 
     def pods(self, labels: dict[str, str]) -> list[dict]:
         chosen = "%2C".join(f"{k}%3D{v}" for k, v in labels.items()).replace("/", "%2F")
@@ -262,7 +270,7 @@ def still_cut(cluster: Cluster, plan: dict) -> str:
     if cut["what"] == "pod":
         return ""
     if cut["where"] == "copy":
-        path = f"/apis/batch/v1/namespaces/NS/jobs/{copy_name(plan)}"
+        path = f"/apis/batch/v1/namespaces/NS/jobs/{segment(copy_name(plan))}"
         status, data = cluster.call("GET", path)
         if status not in (200, 404):
             raise Unreachable(f"GET {path}: {status} {data.get('message', '')}")
@@ -276,11 +284,11 @@ def still_cut(cluster: Cluster, plan: dict) -> str:
 def undo_once(cluster: Cluster, plan: dict) -> None:
     cut = plan["experiment"]["unplug"]
     if cut["where"] == "copy":
-        status, data = cluster.call("DELETE", f"/apis/batch/v1/namespaces/NS/jobs/{copy_name(plan)}",
+        status, data = cluster.call("DELETE", f"/apis/batch/v1/namespaces/NS/jobs/{segment(copy_name(plan))}",
                                     {"kind": "DeleteOptions", "apiVersion": "v1", "propagationPolicy": "Background"})
     else:
         field = "/spec/template/spec/hostAliases"
-        status, data = cluster.call("PATCH", f"/apis/apps/v1/namespaces/NS/deployments/{cut['deployment']}",
+        status, data = cluster.call("PATCH", f"/apis/apps/v1/namespaces/NS/deployments/{segment(cut['deployment'])}",
                                     [{"op": "test", "path": field, "value": alias(cut)}, {"op": "remove", "path": field}],
                                     "application/json-patch+json")
     if status >= 300 and status != 404:
@@ -323,7 +331,7 @@ def patched(cluster: Cluster, plan: dict) -> None:
         if now["spec"]["template"]["spec"].get("hostAliases"):
             raise NotDone(f"{cut['deployment']} has hostAliases already")
         status, data = cluster.call(
-            "PATCH", f"/apis/apps/v1/namespaces/NS/deployments/{cut['deployment']}",
+            "PATCH", f"/apis/apps/v1/namespaces/NS/deployments/{segment(cut['deployment'])}",
             [{"op": "test", "path": "/metadata/resourceVersion", "value": now["metadata"]["resourceVersion"]},
              {"op": "add", "path": "/spec/template/spec/hostAliases", "value": alias(cut)}],
             "application/json-patch+json")
@@ -414,7 +422,7 @@ class Experiment:
         if self.cut["what"] == "pod":
             for pod in self.own_pods():
                 name = pod["metadata"]["name"]
-                status, data = self.cluster.call("DELETE", f"/api/v1/namespaces/NS/pods/{name}")
+                status, data = self.cluster.call("DELETE", f"/api/v1/namespaces/NS/pods/{segment(name)}")
                 if status >= 300 and status != 404:
                     raise NotDone(f"deleting {name} was refused: {status} {data.get('message', '')}")
         elif self.cut["where"] == "copy":
@@ -463,7 +471,9 @@ class Experiment:
         port = next(p["containerPort"] for c in pod["spec"]["containers"] for p in c.get("ports") or [])
         began = self.clock.now()
         try:
-            status, text = self.fetch(f"http://{pod['status']['podIP']}:{port}{asks['path']}", asks["within"] + 5,
+            # A pod answers plain HTTP inside the cluster, and the token sent is made up.
+            address = f"http://{pod['status']['podIP']}:{port}{asks['path']}"  # NOSONAR
+            status, text = self.fetch(address, asks["within"] + 5,
                                       {"Authorization": "Bearer made-up-by-an-unplug-experiment"})
         except Unreachable as e:
             status, text = None, str(e)
@@ -525,13 +535,14 @@ class Experiment:
         return 1 if self.findings else 0
 
 
-def main(argv: list[str], clock: Any = Clock, server: str = "", account: Path = ACCOUNT) -> int:
-    if len(argv) != 2 or argv[0] not in ("undo", "run"):
-        print("usage: unplug.py undo|run PLAN", file=sys.stderr)
+def main(argv: list[str], clock: Any = Clock, server: str = "", account: Path = ACCOUNT,
+         plan_file: Path = Path(__file__).with_name("plan.json")) -> int:
+    if argv not in (["undo"], ["run"]):
+        print("usage: unplug.py undo|run", file=sys.stderr)
         return 2
     log = Log(clock)
     try:
-        given = json.loads(Path(argv[1]).read_text())
+        given = json.loads(plan_file.read_text())
         plan = planned(given["experiment"], given["run"], given["start"])
         cluster = Cluster(server, account)
     except (Wrong, NotDone) as e:
