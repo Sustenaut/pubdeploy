@@ -12,6 +12,7 @@
     "pyproject.toml",
     ".github/workflows/k8s-deploy.yml",
     ".github/workflows/k8s-deploy-release.yml",
+    ".github/workflows/k8s-unplug.yml",
     ".github/workflows/deploy-check.yml",
     "actions/",
     "k8s/"

@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "pubdeploy unplug and k8s-unplug.yml: take one thing away from a staging service for a few minutes, watch what happens, and always give it back"
+}

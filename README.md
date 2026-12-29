@@ -189,6 +189,95 @@ needs something else (its API token, a longer start) patches it back in its
 own `patches`. Pin the component by commit, as above: every service takes it,
 so a change to it reaches each one only when that service moves its pin.
 
+## Unplugging things in staging
+
+A test shows what the code does when a service it needs is away. An unplug
+experiment shows what the running service does: it takes one thing away from a
+staging unit for a few minutes, on purpose, and holds what happens against what
+the experiment's file says should happen.
+
+```json
+{
+  "version": 1,
+  "title": "Ingest can't reach BigQuery",
+  "unplug": {"deployment": "ingest", "what": "host", "host": "bigquery.googleapis.com",
+             "answer": "silent", "where": "deployment"},
+  "seconds": 300,
+  "live": "https://example.example.eu/healthz",
+  "staging": "https://example-staging.example.eu/healthz",
+  "expect": {"back_within": 60, "restarts": 0, "stays_ready": true}
+}
+```
+
+| Key | What it says |
+|---|---|
+| `unplug.what` | `pod`: the Deployment's pods are deleted, once. `host`: one name leads nowhere |
+| `unplug.answer` | with `host`: `refused` at once, or `silent`, which never answers |
+| `unplug.where` | with `host`: `deployment`, whose pod starts again with the cut; or `copy`, a second pod like the running one, which no Service sends to, so staging itself stays whole |
+| `seconds` | how long the cut lasts, 10 to 300 |
+| `expect` | `back_within` seconds after the cut ends; at most `restarts` (0); `stays_ready` (true) |
+| `requests` | with a `copy`, what it is sent: `path`, `times` (1 to 5), `every` and `within` seconds, the `status` codes that are right, and what each answer `says`. The token sent is made up |
+
+`./pubdeploy unplug check experiments/*.json` says whether files can be run.
+A workflow in the service's repository that calls `k8s-unplug.yml`, started by
+hand, runs one. Each run waits for a person's approval, in an environment with
+required reviewers. Then it takes the unit's deploy lock and applies two Jobs:
+
+- **The timer** undoes the cut 10 minutes after the start, whatever happened to
+  the rest, and goes on until it has read back that the cut is gone.
+- **The experiment** cuts only when the timer runs, live and staging are
+  healthy, no other experiment is under way and enough time is left. It stops
+  as soon as live isn't healthy.
+
+Both remove only what the experiment added. Kubernetes removes the Jobs, with
+their logs, a day later.
+
+**To end one at once**, with an admin's kubectl, for the Deployment that was cut:
+
+```sh
+ns=example-staging deployment=ingest
+kubectl -n $ns delete job -l 'pubdeploy/unplug-part in (run,copy)' --ignore-not-found
+if kubectl -n $ns get deployment $deployment -o jsonpath='{.spec.template.spec.hostAliases}' | grep -q .; then
+  kubectl -n $ns patch deployment $deployment --type=json -p '[{"op":"remove","path":"/spec/template/spec/hostAliases"}]'
+fi
+```
+
+The experiment goes first, or it could still cut afterwards. Leave the timer.
+
+When the workflow is cancelled or its runner is lost, the cut is still undone at
+its time. But the lock is gone: a waiting deploy starts, and its new pod has the
+cut until then.
+
+The deploy command that applies the Jobs also deletes and starts again the
+unit's Jobs labelled `sustenaut.eu/run-on-deploy`.
+
+The Jobs run as the ServiceAccount `unplug`, which a person applies once, with
+the unit's other admin manifests:
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: unplug, namespace: example-staging }
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: unplug, namespace: example-staging }
+rules:
+  - { apiGroups: [apps], resources: [deployments], resourceNames: [app, ingest], verbs: [get, patch] }
+  - { apiGroups: [""], resources: [pods], verbs: [get, list, delete] }
+  - { apiGroups: [batch], resources: [jobs], verbs: [get, list, create, delete] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: unplug, namespace: example-staging }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: unplug }
+subjects: [{ kind: ServiceAccount, name: unplug, namespace: example-staging }]
+```
+
+This keeps mistakes small; it is no wall. Whoever may create Jobs in a namespace
+can mount its Secrets, so nothing but this program may run as `unplug`.
+
 ## Declaring what a service needs
 
 A service needs more than its manifests before it runs: a namespace, the

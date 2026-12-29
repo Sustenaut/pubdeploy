@@ -40,6 +40,7 @@
         ".github/workflows/deploy-check.yml",
         ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
+        ".github/workflows/k8s-unplug.yml",
         ".github/workflows/wheel.yml",
         "src/pubdeploy/"
       ],
@@ -65,6 +66,7 @@
         ".github/workflows/deploy-check.yml",
         ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
+        ".github/workflows/k8s-unplug.yml",
         "actions/deploy-ssh/",
         "src/pubdeploy/implied.py"
       ],

@@ -14,6 +14,8 @@ and making it; and the checks a deploy to Kubernetes runs.
                                          convergence engine (the run's token: PUBDEPLOY_RUN_TOKEN)
     pubdeploy types                      every need type, and its keys
     pubdeploy k8s preflight|diagnose     before an apply, and after a failed rollout
+    pubdeploy unplug check|render|follow
+                                         an unplug experiment on a staging service
     pubdeploy sync-check [--check]       what `pubrules sync` runs of pubdeploy's
     pubdeploy bump                       what `pubrules bump` runs of pubdeploy's
     pubdeploy access-check [FILE]        the access block of a release-state's state.json
@@ -55,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
         # Its own parser, in a file a server can run without the rest.
         from .k8s import main as k8s  # noqa: PLC0415
         return k8s(given[1:])
+    if given[:1] == ["unplug"]:
+        from .unplug_jobs import main as unplug  # noqa: PLC0415
+        return unplug(given[1:])
     parser = argparse.ArgumentParser(prog="pubdeploy", description=__doc__.split("\n")[0])
     parser.add_argument("--version", action="version", version=f"pubdeploy {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -92,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("types", help="every need type pubdeploy and the installed packages offer, and its keys")
     commands.add_parser("k8s", help="check the Secrets rendered manifests read before a deploy, or show "
                                     "why a rollout failed (pubdeploy k8s --help)")
+    commands.add_parser("unplug", help="take one thing away from a staging service for a few minutes, on "
+                                       "purpose, and see what happens (pubdeploy unplug --help)")
     p = commands.add_parser("machine", help="the unit's needs as a state machine (XState JSON), which the "
                                             "convergence engine runs live")
     p.add_argument("--unit", metavar="NAME", help="the unit; needed when the block has several")
