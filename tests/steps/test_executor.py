@@ -236,6 +236,17 @@ def upgrade_check(world, address, a):
     world.operation = {"kind": "upgrade-check", "need": a, "address": address}
 
 
+@given(parsers.parse('a running run that restores the backup to {address} through the need "{a}"'))
+def drill(world, address, a):
+    world.add(a)
+    world.operation = {"kind": "drill", "need": a, "address": address}
+
+
+@given("a person started it")
+def by_a_person(world):
+    world.operation["by"] = "owner@example.eu"
+
+
 @given(parsers.parse('a running run with the need "{a}" and the operation "{kind}"'))
 def unknown_operation(world, a, kind):
     world.add(a)
