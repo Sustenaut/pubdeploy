@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.20.5 is released as v0.20.5 from commit 0d8d46811a0c73690f7b509e91ce100f8c261209.",
+      "content": "pubdeploy 0.20.6 is released as v0.20.6 from commit 687ba52643322c4bcfa1e96a73b0b4ddff22069a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.20.5",
+            "0.20.6",
             "pubdeploy --version",
-            "pubdeploy 0.20.5",
-            "v0.20.5",
-            "0d8d46811a0c73690f7b509e91ce100f8c261209"
+            "pubdeploy 0.20.6",
+            "v0.20.6",
+            "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
           ]
         ]
       },
-      "scope": "the published release v0.20.5 of pubdeploy",
+      "scope": "the published release v0.20.6 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "0d8d46811a0c73690f7b509e91ce100f8c261209"
+          "revision": "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.20.5 was released on 2026-12-29 from commit 0d8d46811a0c73690f7b509e91ce100f8c261209 with these changes.",
+      "content": "pubdeploy 0.20.6 was released on 2026-12-29 from commit 687ba52643322c4bcfa1e96a73b0b4ddff22069a with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,25 @@
         ],
         "rows": [
           [
-            "internal",
-            "Move to the latest pub* releases"
-          ],
-          [
             "added",
-            "The executor carries the operation drill, pg.database's restore of the newest backup, for a run the engine or a person started, always as operate --read-only"
+            "pubdeploy unplug and k8s-unplug.yml: take one thing away from a staging service for a few minutes, watch what happens, and always give it back"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.5 of pubdeploy",
+      "scope": "the published release v0.20.6 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "0d8d46811a0c73690f7b509e91ce100f8c261209"
+          "revision": "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubdeploy 0.20.5 passed these security checks before release on 2026-12-29.",
+      "content": "pubdeploy 0.20.6 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -111,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52602818292"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52614266744"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "8b636dcb0628800e309f0ab7cd5593617bc54b39a17ec17ba575415587c252b1"
+            "8034fd79a5987c9e41c7c92103429d9fc03695f5799e83740d26bc920fe1bf0b"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "0d8d46811a0c73690f7b509e91ce100f8c261209"
+            "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "0d8d46811a0c73690f7b509e91ce100f8c261209"
+            "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.5 of pubdeploy",
+      "scope": "the published release v0.20.6 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "0d8d46811a0c73690f7b509e91ce100f8c261209"
+          "revision": "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
         }
       ]
     }
