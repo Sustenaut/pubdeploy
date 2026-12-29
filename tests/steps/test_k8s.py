@@ -198,6 +198,11 @@ import json, os, subprocess, sys
 state = json.load(open(os.environ["FAKE_GH"]))
 args = [a for a in sys.argv[2:] if a != "--paginate"]
 if args[:2] == ["-X", "POST"]:
+    tried = os.environ["FAKE_GH"] + ".tried"
+    n = int(open(tried).read()) if os.path.exists(tried) else 0
+    open(tried, "w").write(str(n + 1))
+    if n < state["refuses"]:
+        sys.exit("HTTP 502")
     given = json.load(sys.stdin) if "--input" in args else dict(a.split("=", 1) for a in args if "=" in a)
     with open(os.environ["FAKE_GH"] + ".posts", "a") as posts:
         posts.write(json.dumps([args[2], given]) + "\\n")
@@ -227,7 +232,7 @@ def gh(tmp_path):
     bin_dir.mkdir()
     (bin_dir / "gh").write_text(FAKE_GH)
     (bin_dir / "gh").chmod(0o755)
-    return {"workflows": [], "runs": [], "head": SHA, "bin": bin_dir}
+    return {"workflows": [], "runs": [], "head": SHA, "refuses": 0, "bin": bin_dir}
 
 
 def runs(text):
@@ -288,10 +293,20 @@ def ready_runs(ctx, tmp_path, monkeypatch, gh):
 
 
 @when(parsers.parse('ready runs for the commit, requiring "{require}"'), target_fixture="result")
-def ready_requiring(ctx, tmp_path, monkeypatch, gh, require):
+def ready_requiring(ctx, tmp_path, monkeypatch, gh, require, record="main"):
     (tmp_path / "gh.json.count").unlink(missing_ok=True)
     return run_script(ctx, tmp_path, monkeypatch, gh, script("ready", "Wait for the commit's checks"),
-               {"SHA": SHA, "REQUIRE": require, "WAIT": "1", "GRACE": "0", "INTERVAL": "0"})
+               {"SHA": SHA, "REQUIRE": require, "WAIT": "1", "GRACE": "0", "INTERVAL": "0", "RECORD": record})
+
+
+@when(parsers.parse('ready runs for the commit, recording in "{record}"'), target_fixture="result")
+def ready_recording(ctx, tmp_path, monkeypatch, gh, record):
+    return ready_requiring(ctx, tmp_path, monkeypatch, gh, "ci", record)
+
+
+@given(parsers.parse("GitHub refuses the next {n:d} writes"))
+def refuses_writes(gh, n):
+    gh["refuses"] = n
 
 
 def output(tmp_path) -> str:
@@ -386,7 +401,7 @@ def recorded(tmp_path, record, task):
 @when(parsers.parse('the recorded deploy ends in "{outcome}"'), target_fixture="result")
 def recorded_ends(ctx, tmp_path, monkeypatch, gh, outcome):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Mark the deployment"),
-                      {"ID": "7", "PASSED": str(outcome == "success").lower()})
+                      {"ID": "7", "INTERVAL": "0", "PASSED": str(outcome == "success").lower()})
 
 
 def states(tmp_path):

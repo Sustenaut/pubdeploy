@@ -119,6 +119,28 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
       | failure   | failure |
       | cancelled | failure |
 
+  Scenario: GitHub that refuses the record's end is asked again
+    Given GitHub refuses the next 2 writes
+    When the recorded deploy ends in "success"
+    Then it succeeds
+    And the deployment's states are "success", none making an earlier one inactive
+
+  Scenario: An end GitHub never takes is said
+    Given GitHub refuses the next 9 writes
+    When the recorded deploy ends in "success"
+    Then it fails
+    And it prints "stays in progress"
+
+  Scenario Outline: The records of released versions are not this workflow's to write
+    When ready runs for the commit, recording in "<record>"
+    Then it fails
+    And it prints "record: live holds released versions"
+
+    Examples:
+      | record |
+      | live   |
+      | Live   |
+
   Scenario: Only a deploy that happens is recorded
     When I parse the workflow "k8s-deploy.yml"
     Then its deploy job records after the gate and before the deploy, and only when the gate deploys

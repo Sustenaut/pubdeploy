@@ -43,8 +43,11 @@
 #
 # Each deploy is recorded as a GitHub deployment of its commit, in the environment
 # `record` names, with the task deploy:<unit> and the commit and the image's digest
-# in its payload. The newest one of a unit that succeeded says what the unit runs,
-# which a run's commit does not: a run can end well and deploy nothing.
+# in its payload. While a unit's newest record is a success, it says what the unit
+# runs, which a run's commit does not: a run can end well and deploy nothing. After
+# any other end nobody knows what it runs, since the server applies the manifests
+# before it waits, and takes nothing back; the newest success is then only the last
+# version known to work.
 #
 # A unit deploys one run at a time (concurrency deploy-<unit>), so a caller sets no
 # concurrency group of its own named that way.
@@ -124,8 +127,10 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           REQUIRE: ${{ inputs.require }}
           WAIT: ${{ inputs.wait }}
+          RECORD: ${{ inputs.record }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
+          [[ "${RECORD,,}" != live ]] || fail "record: live holds released versions, which k8s-deploy-release.yml records"
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "no commit to deploy: '$SHA'"
           [[ "$WAIT" =~ ^[0-9]+$ ]] || fail "wait: '$WAIT' is not a number of minutes"
           known=$(gh api --paginate "repos/$REPO/actions/workflows" --jq '.workflows[].name')
@@ -354,5 +359,12 @@ jobs:
         run: |
           state=failure
           [[ "$PASSED" == true ]] && state=success
-          gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" -F auto_inactive=false >/dev/null
-          echo "Deployment $ID: $state."
+          for try in 1 2 3 4; do
+            if gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" -F auto_inactive=false >/dev/null; then
+              echo "Deployment $ID: $state."
+              exit 0
+            fi
+            sleep $((try * ${INTERVAL:-5}))
+          done
+          echo "::error::the deploy ended in $state, and GitHub did not take that: deployment $ID stays in progress"
+          exit 1

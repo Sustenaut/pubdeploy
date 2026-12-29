@@ -677,6 +677,13 @@ def run_ended(world, conclusion):
     world.github["runs"]["workflow_run"][0]["conclusion"] = conclusion
 
 
+@given(parsers.re(r'the unit "(?P<unit>[^"]+)" has a deploy of "(?P<sha>[^"]+)" on record, which '
+                  r'(?:ended in "(?P<state>[^"]+)"|has not ended)$'))
+def on_record(world, unit, sha, state):
+    world.github.setdefault("records", []).append(
+        (f"deploy:{unit}", world.github["head"] if world.github["head"].startswith(sha) else sha + "0" * 33, state))
+
+
 @given("the deploy workflow never ran")
 def never_ran(world):
     world.github["runs"] = {"push": [], "workflow_run": []}

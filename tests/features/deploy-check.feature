@@ -185,6 +185,32 @@ Feature: pubrules deploy check walks every need, and changes nothing
     Then "deploy.rollout:example" is drift
     And it prints "the last deploy, of abc1234, is failure"
 
+  Scenario: A unit runs what its newest record says, not what the last run was of
+    A run that deployed nothing passes too: main had moved on, or the unit is held.
+    Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "success"
+    And the unit "other" has a deploy of "abc1234" on record, which ended in "success"
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is drift
+    And it prints "main is at abc1234, the last passed deploy is of 0ld0ld0"
+
+  Scenario: A record of main's head is what is deployed
+    Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "failure"
+    And the unit "example" has a deploy of "abc1234" on record, which ended in "success"
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is ready
+
+  Scenario: After a failed deploy, an earlier success doesn't say what the unit runs
+    Given the unit "example" has a deploy of "abc1234" on record, which ended in "success"
+    And the unit "example" has a deploy of "0ld0ld0" on record, which ended in "failure"
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is drift
+    And it prints "the last deploy, of 0ld0ld0, ended in failure: what example runs is not known"
+
+  Scenario: A deploy whose end is not recorded is unknown
+    Given the unit "example" has a deploy of "abc1234" on record, which has not ended
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is unknown
+
   Scenario: The rollout is missing when the deploy never ran
     Given the deploy workflow never ran
     When I run pubdeploy "check"

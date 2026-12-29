@@ -103,9 +103,11 @@ jobs:
 - It deploys the image by the digest the push gave, beside the commit's tag, which
   can be pushed again. Each deploy is recorded as a GitHub deployment of the
   commit: the environment `record` names (`main`), the task `deploy:<unit>`, and
-  `unit`, `commit` and `digest` in its payload. The newest one that succeeded is
-  what the unit runs. A run's commit doesn't say that: a run can end well and
-  deploy nothing. This needs `deployments: write` from the caller, or the workflow
+  `unit`, `commit` and `digest` in its payload. While a unit's newest
+  record is a success, it says what the unit runs. A run's commit doesn't say that:
+  a run can end well and deploy nothing. After any other end nobody knows what it
+  runs, since the server applies the manifests before it waits, and takes nothing
+  back; the newest success is then the last version known to work. This needs `deployments: write` from the caller, or the workflow
   does not start; the bump that moves the pin adds it.
 - It deploys with `actions/deploy-ssh`: the unit as the command, the rendered
   manifests as `input`, to `deploy@` the variable `SUSTENAUT_SERVER`, with the
@@ -462,7 +464,7 @@ does, type by type:
 | k8s.cronjob, service.health | a Job from the CronJob, waited for; a Job made by hand, NAME-pubrules-... or NAME-now, counts as the CronJob's success, as kubectl does not make it the CronJob's | kubectl that writes |
 | k8s.job-once | a one-off Job named as the need (a backfill, a migration), made with `kubectl create -f -` from a CronJob's template (`cronjob`) or a manifest holding one Job (`manifest`), `args` added to its first container's, `timeout` its active deadline, its time-to-live dropped so it stays as the record; the fulfil returns once it is made. Its check: ready when the Job completed, unknown while it runs, missing when it is not there, drift when it failed. A failed Job is made again only with `rerun: if-failed`, and the plan names the one Job that deletes ("no data is deleted") | kubectl that writes (and deletes Jobs, for a rerun) |
 | github.gate | the gate set on, once every need before it is ready, and the workflow run | gh |
-| deploy.rollout | the workflow run on the default branch, and waited for | gh |
+| deploy.rollout | the workflow run on the default branch, and waited for; checked by the unit's newest deployment record, where there is one | gh |
 | auth.sign-in-client | its Secret made on the server, from the client kept there; or the approval record written into `approvals` | the admin channel |
 
 The eight types that hold a secret's value are
