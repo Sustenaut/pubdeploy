@@ -114,6 +114,13 @@ jobs:
       RUN: ${{ github.run_id }}-${{ github.run_attempt }}
       UNIT: ${{ inputs.unit }}
     steps:
+      # A re-run of this job alone would not ask the person again: `approved` has passed.
+      - name: Refuse a re-run
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          [[ "$ATTEMPT" == 1 ]] || { echo "::error::an approval is for one run: start the experiment anew"; exit 1; }
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
 

@@ -117,6 +117,8 @@ class World:
             if op["op"] == "add":
                 at[last] = op["value"]
                 self.cuts.append([name, op["value"], self.t, None])
+            if op["op"] == "replace":
+                at[last] = op["value"]
             if op["op"] == "remove":
                 del at[last]
                 self.cuts[-1][3] = self.t
@@ -137,6 +139,8 @@ class World:
         return getattr(self, f"{method.lower()}_{kind}")(name, query, body)
 
     def get_deployments(self, name, _query, _body):
+        if name not in self.deployments:
+            return 404, {"message": "not found"}
         shown = self.deployment_shown(name)
         if self.changes and name == "ingest" and self.t >= self.start + 30:
             self.changes -= 1
@@ -290,7 +294,8 @@ def cuts_copy(world, host, name, times):
 
 @given(parsers.parse('the experiment deletes the pod of "{name}", expecting it back within {seconds:d} seconds'))
 def deletes(world, name, seconds):
-    world.experiment = experiment({"deployment": name, "what": "pod"}, 60, seconds)
+    world.experiment = experiment({"deployment": name, "what": "pod"}, None, seconds)
+    del world.experiment["seconds"]
 
 
 @given(parsers.parse("a new pod takes {seconds:d} seconds to be ready"))
@@ -321,6 +326,29 @@ def no_timer(world):
 @given(parsers.parse("the experiment starts {minutes:d} minutes late"))
 def late(world, minutes):
     world.t += minutes * 60
+
+
+@given(parsers.parse("it may take {seconds:d} seconds to be back, and starts {minutes:d} minutes late"))
+def late_and_slow(world, seconds, minutes):
+    world.experiment["expect"]["back_within"] = seconds
+    late(world, minutes)
+
+
+@given(parsers.parse('a deploy adds "{host}" at {address} to the hostAliases of "{name}"'))
+def deploy_adds(world, host, address, name):
+    """By address, as Kubernetes merges the list; at the cut's own address, beside its name."""
+    there = world.deployments[name]["spec"]["template"]["spec"]["hostAliases"]
+    same = [entry for entry in there if entry["ip"] == address]
+    if same:
+        same[0]["hostnames"].append(host)
+    else:
+        there.append({"ip": address, "hostnames": [host]})
+    world.touch(name)
+
+
+@given(parsers.parse('the Deployment "{name}" is deleted'))
+def deployment_gone(world, name):
+    del world.deployments[name]
 
 
 @given("another experiment isn't over")
@@ -464,6 +492,11 @@ def found(world, what):
 @then(parsers.parse('it says why: "{why}"'))
 def why(world, why):
     assert why in world.lines[-1]["why"], world.lines[-1]
+
+
+@then(parsers.parse('"{name}" has the hostAliases "{host}" at {address} alone'))
+def only_theirs(world, name, host, address):
+    assert world.deployments[name]["spec"]["template"]["spec"]["hostAliases"] == [{"ip": address, "hostnames": [host]}]
 
 
 @then(parsers.parse('it says "{event}"'))
@@ -666,6 +699,16 @@ def environment(world, count):
 def first_job(world, unit, event, ref):
     run_step(world, step("may", "Refuse what may not run"), world.held, UNIT=unit, EVENT=event, REF=ref, BRANCH="main",
              APPROVAL="unplug")
+
+
+@when(parsers.parse("k8s-unplug's experiment job starts as attempt {attempt}"))
+def attempts(world, attempt):
+    run_step(world, step("unplug", "Refuse a re-run"), {}, ATTEMPT=attempt)
+
+
+@then("refusing a re-run is the first thing its unplug job does")
+def refuses_first(jobs):
+    assert jobs["unplug"]["steps"][0]["name"] == "Refuse a re-run"
 
 
 @given(parsers.parse("the last deploy to live is {status}"))

@@ -101,15 +101,18 @@ def keys(data: Any, where: str, must: set[str], may: set[str] = frozenset()) -> 
 
 def checked(data: Any) -> dict:
     """The experiment, or Wrong with what is wrong in it."""
-    keys(data, "the experiment", {"version", "title", "unplug", "seconds", "live", "staging", "expect"}, {"requests"})
+    keys(data, "the experiment", {"version", "title", "unplug", "live", "staging", "expect"}, {"seconds", "requests"})
     need(data["version"] == 1, "version is not 1")
     need(isinstance(data["title"], str) and bool(data["title"].strip()), "title is empty")
-    need(whole(data["seconds"], 10, LONGEST), f"seconds is not a whole number from 10 to {LONGEST}")
     for name in ("live", "staging"):
         need(isinstance(data[name], str) and bool(ADDRESS.fullmatch(data[name])), f"{name} is not an https address")
     need(data["live"] != data["staging"], "live and staging are the same address")
     checked_cut(data["unplug"])
-    expect = keys(data["expect"], "expect", {"back_within"}, {"restarts", "stays_ready"})
+    # A deleted pod is gone at once: nothing lasts, and nothing is watched until it is back.
+    lasts = data["unplug"]["what"] == "host"
+    need(lasts == ("seconds" in data), "seconds go with a host that is cut, and only with one")
+    need(not lasts or whole(data["seconds"], 10, LONGEST), f"seconds is not a whole number from 10 to {LONGEST}")
+    expect = keys(data["expect"], "expect", {"back_within"}, {"restarts", "stays_ready"} if lasts else frozenset())
     need(whole(expect["back_within"], 1, MARGIN), f"expect.back_within is not a whole number from 1 to {MARGIN}")
     need(whole(expect.get("restarts", 0), 0, 100), "expect.restarts is not a whole number")
     need(isinstance(expect.get("stays_ready", True), bool), "expect.stays_ready is not true or false")
@@ -263,9 +266,34 @@ def copy_name(plan: dict) -> str:
     return f"unplug-copy-{plan['run']}"
 
 
+def without(cut: dict, there: list[dict]) -> list[dict]:
+    """The Deployment's hostAliases without this run's name. A deploy may have put its own
+    beside it, since Kubernetes merges the list by address."""
+    ours, out = alias(cut)[0], []
+    for entry in there:
+        if entry.get("ip") == ours["ip"] and cut["host"] in (entry.get("hostnames") or []):
+            names = [name for name in entry["hostnames"] if name != cut["host"]]
+            if names:
+                out.append({**entry, "hostnames": names})
+        else:
+            out.append(entry)
+    return out
+
+
+def aliases(cluster: Cluster, name: str) -> list[dict]:
+    """A Deployment's hostAliases; none for a Deployment that isn't there any more."""
+    path = f"/apis/apps/v1/namespaces/NS/deployments/{segment(name)}"
+    status, data = cluster.call("GET", path)
+    if status == 404:
+        return []
+    if status != 200:
+        raise Unreachable(f"GET {path}: {status} {data.get('message', '')}")
+    return data["spec"]["template"]["spec"].get("hostAliases") or []
+
+
 def still_cut(cluster: Cluster, plan: dict) -> str:
-    """"" once nothing of this run's cut is left, "ours" while it is, "another's" when the
-    field holds what this run didn't write."""
+    """"" once nothing of this run's cut is left, "ours" while it is, "another's" when all
+    that is left was written by somebody else."""
     cut = plan["experiment"]["unplug"]
     if cut["what"] == "pod":
         return ""
@@ -275,10 +303,10 @@ def still_cut(cluster: Cluster, plan: dict) -> str:
         if status not in (200, 404):
             raise Unreachable(f"GET {path}: {status} {data.get('message', '')}")
         return "ours" if status == 200 else ""
-    there = cluster.deployment(cut["deployment"])["spec"]["template"]["spec"].get("hostAliases")
-    if not there:
-        return ""
-    return "ours" if there == alias(cut) else "another's"
+    there = aliases(cluster, cut["deployment"])
+    if without(cut, there) != there:
+        return "ours"
+    return "another's" if there else ""
 
 
 def undo_once(cluster: Cluster, plan: dict) -> None:
@@ -287,9 +315,11 @@ def undo_once(cluster: Cluster, plan: dict) -> None:
         status, data = cluster.call("DELETE", f"/apis/batch/v1/namespaces/NS/jobs/{segment(copy_name(plan))}",
                                     {"kind": "DeleteOptions", "apiVersion": "v1", "propagationPolicy": "Background"})
     else:
-        field = "/spec/template/spec/hostAliases"
+        field, there = "/spec/template/spec/hostAliases", aliases(cluster, cut["deployment"])
+        kept = without(cut, there)
+        change = {"op": "replace", "path": field, "value": kept} if kept else {"op": "remove", "path": field}
         status, data = cluster.call("PATCH", f"/apis/apps/v1/namespaces/NS/deployments/{segment(cut['deployment'])}",
-                                    [{"op": "test", "path": field, "value": alias(cut)}, {"op": "remove", "path": field}],
+                                    [{"op": "test", "path": field, "value": there}, change],
                                     "application/json-patch+json")
     if status >= 300 and status != 404:
         raise Unreachable(f"undo: {status} {data.get('message', '')}")
@@ -415,7 +445,8 @@ class Experiment:
         if not any(pod.get("status", {}).get("phase") == "Running" and not pod["metadata"].get("deletionTimestamp")
                    for pod in self.cluster.pods({RUN: self.plan["run"], PART: "undo"})):
             raise NotDone("the timer that undoes the cut isn't running")
-        if self.clock.now() + self.what["seconds"] + MARGIN > self.plan["until"]:
+        after = max(MARGIN, self.expect["back_within"] + 2 * OVER)
+        if self.clock.now() + self.what.get("seconds", 0) + after > self.plan["until"]:
             raise NotDone("too little time is left before the timer")
 
     def unplug(self) -> None:
@@ -518,8 +549,10 @@ class Experiment:
             left = give_back(self.cluster, self.plan, self.log, self.clock,
                              min(self.clock.now() + 60, self.plan["until"] - OVER))
             self.log.say("given back", result=left)
-            if left != "gone":
-                self.findings.append(f"the cut wasn't undone here ({left})")
+            if left == "still cut":
+                self.findings.append("the cut couldn't be undone here, so it stays until the timer's time")
+            elif left != "gone":
+                self.findings.append("somebody else wrote hostAliases meanwhile")
             self.back()
 
     def run(self) -> int:

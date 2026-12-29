@@ -214,14 +214,14 @@ the experiment's file says should happen.
 | `unplug.what` | `pod`: the Deployment's pods are deleted, once. `host`: one name leads nowhere |
 | `unplug.answer` | with `host`: `refused` at once, or `silent`, which never answers |
 | `unplug.where` | with `host`: `deployment`, whose pod starts again with the cut; or `copy`, a second pod like the running one, which no Service sends to, so staging itself stays whole |
-| `seconds` | how long the cut lasts, 10 to 300 |
-| `expect` | `back_within` seconds after the cut ends; at most `restarts` (0); `stays_ready` (true) |
+| `seconds` | with `host`: how long the cut lasts, 10 to 300 |
+| `expect` | `back_within` seconds after the cut ends, or the pod was deleted; with `host`, at most `restarts` (0), and `stays_ready` (true) |
 | `requests` | with a `copy`, what it is sent: `path`, `times` (1 to 5), `every` and `within` seconds, the `status` codes that are right, and what each answer `says`. The token sent is made up |
 
 `./pubdeploy unplug check experiments/*.json` says whether files can be run.
 A workflow in the service's repository that calls `k8s-unplug.yml`, started by
 hand, runs one. Each run waits for a person's approval, in an environment with
-required reviewers. Then it takes the unit's deploy lock and applies two Jobs:
+required reviewers, and a re-run is refused: start it anew. Then it takes the unit's deploy lock and applies two Jobs:
 
 - **The timer** undoes the cut 10 minutes after the start, whatever happened to
   the rest, and goes on until it has read back that the cut is gone.

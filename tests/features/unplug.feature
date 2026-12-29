@@ -86,6 +86,7 @@ Feature: An unplug experiment takes one thing from a staging service and always 
         | why                                       | says                                           |
         | the timer's pod isn't running             | the timer that undoes the cut isn't running    |
         | the experiment starts 8 minutes late      | too little time is left before the timer       |
+        | it may take 120 seconds to be back, and starts 7 minutes late | too little time is left before the timer |
         | another experiment isn't over             | another experiment isn't over: earlier         |
         | live isn't healthy                        | live isn't healthy                             |
         | staging isn't healthy                     | staging isn't healthy                          |
@@ -173,6 +174,25 @@ Feature: An unplug experiment takes one thing from a staging service and always 
       Then nothing of the cut is left
       And "ingest" has the new image
 
+    Scenario Outline: A deploy that puts its own hostAliases beside the cut keeps them, and only them
+      Given the experiment cuts "bigquery.googleapis.com" from "ingest", refused, for 60 seconds
+      And the experiment has died right after the cut
+      And a deploy adds "other.test" at <address> to the hostAliases of "ingest"
+      When the timer runs
+      Then "ingest" has the hostAliases "other.test" at <address> alone
+
+      Examples:
+        | address   |
+        | 10.1.1.1  |
+        | 127.0.0.1 |
+
+    Scenario: A Deployment that is gone has no cut, so the timer ends
+      Given the experiment cuts "bigquery.googleapis.com" from "ingest", refused, for 60 seconds
+      And the experiment has died right after the cut
+      And the Deployment "ingest" is deleted
+      When the timer runs
+      Then the timer's last line gives the result "gone"
+
     Scenario: Host aliases somebody else wrote are left, and said loudly
       Given the experiment cuts "bigquery.googleapis.com" from "ingest", refused, for 60 seconds
       And the experiment has died right after the cut
@@ -216,6 +236,18 @@ Feature: An unplug experiment takes one thing from a staging service and always 
         | requests          | {}                | integrations-staging | 77-1 | requests go with a copy              |
         | seconds           | 60                | integrations         | 77-1 | integrations is not a staging unit   |
         | seconds           | 60                | integrations-staging | A;b  | can't be a run's id                  |
+
+    Scenario Outline: A deleted pod has no <key>, since nothing would read it
+      Given the experiment deletes the pod of "ingest", expecting it back within 30 seconds
+      And its <key> is <value>
+      When I render it for "integrations-staging" as the run "77-1"
+      Then it is refused, saying "<says>"
+
+      Examples:
+        | key                | value | says                                |
+        | seconds            | 60    | seconds go with a host              |
+        | expect.restarts    | 0     | restarts, which nothing reads       |
+        | expect.stays_ready | true  | stays_ready, which nothing reads    |
 
     Scenario Outline: Requests that can't be sent as written are refused: <what>
       Given the experiment cuts "api.github.com" from a copy of "app", and sends it 3 requests
@@ -284,8 +316,18 @@ Feature: An unplug experiment takes one thing from a staging service and always 
         | in_progress | fails, saying "a deploy to live isn't over" |
         | queued      | fails, saying "a deploy to live isn't over" |
 
+    Scenario Outline: One approval is for one run
+      When k8s-unplug's experiment job starts as attempt <attempt>
+      Then the step <does>
+
+      Examples:
+        | attempt | does                                      |
+        | 1       | passes                                    |
+        | 2       | fails, saying "start the experiment anew" |
+
     Scenario: The experiment runs only once approved, under the lock the unit's deploys take
       When I read k8s-unplug.yml
       Then its jobs are may, then approved in the approval environment, then unplug
       And its unplug job takes the lock "deploy-${{ inputs.unit }}", and no run it waits for is cancelled
       And no secret reaches a job before the approval
+      And refusing a re-run is the first thing its unplug job does
