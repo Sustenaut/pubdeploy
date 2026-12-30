@@ -284,8 +284,8 @@ def moved_on(gh):
     gh["head"] = HEAD
 
 
-def script(job, name):
-    data = yaml.safe_load((WORKFLOW / "k8s-deploy.yml").read_text())
+def script(job, name, workflow="k8s-deploy.yml"):
+    data = yaml.safe_load((WORKFLOW / workflow).read_text())
     return next(s for s in data["jobs"][job]["steps"] if s.get("name") == name)["run"]
 
 
@@ -582,3 +582,30 @@ def skips(workflow):
 @then("no waiting run of a unit takes another's place")
 def keeps_turn(workflow):
     assert workflow["data"]["jobs"]["deploy"]["concurrency"]["queue"] == "max"
+
+
+@given(parsers.parse("the registry {keeps} the image"))
+def registry(gh, keeps):
+    code = 0 if keeps == "keeps" else 1
+    (gh["bin"] / "docker").write_text(f"#!/bin/sh\ncase $1 in login) cat >/dev/null;; manifest) exit {code};; esac\n")
+    (gh["bin"] / "docker").chmod(0o755)
+
+
+@when("the release workflow asks whether the image is kept")
+def kept(ctx, tmp_path, monkeypatch, gh):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("build", "Is the image kept?", "k8s-deploy-release.yml"),
+                      {"IMAGE": "ghcr.io/example/app:v1.2.3", "TOKEN": "t", "ACTOR": "someone"})
+
+
+@then(parsers.parse('its output kept is "{kept}"'))
+def kept_output(tmp_path, kept):
+    assert output(tmp_path) == ("kept=true\n" if kept == "true" else ""), output(tmp_path)
+
+
+@then("its build job builds, checks and pushes only an image that is not kept")
+def builds_unkept(workflow):
+    found = {s.get("name"): s for s in steps(workflow, "build")}
+    assert [s.get("name") for s in steps(workflow, "build")][:3] == [None, "Check the overlays", "Is the image kept?"]
+    for name in ("The build arguments", "Build the image", "Push the image"):
+        assert found[name]["if"] == "steps.kept.outputs.kept != 'true'", name
+    assert found["Check the image"]["if"] == "steps.kept.outputs.kept != 'true' && inputs.check != ''"

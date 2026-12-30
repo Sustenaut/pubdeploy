@@ -96,6 +96,20 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When I parse the workflow "k8s-deploy.yml"
     Then its deploy job sets the image to the commit's tag and that digest, and looks for both in what it rendered
 
+  Scenario Outline: A released version's image the registry keeps is deployed as it is: the registry <keeps> it
+    Given the registry <keeps> the image
+    When the release workflow asks whether the image is kept
+    Then it succeeds
+    And it prints "<says>"
+    And its output kept is "<kept>"
+    When I parse the workflow "k8s-deploy-release.yml"
+    Then its build job builds, checks and pushes only an image that is not kept
+
+    Examples:
+      | keeps         | says                                                                             | kept  |
+      | keeps         | ghcr.io/example/app:v1.2.3 is kept: it is deployed as it is, and not built again | true  |
+      | does not keep | ghcr.io/example/app:v1.2.3 is not kept: it is built                              | unset |
+
   Scenario: A push that gives no digest deploys nothing
     Given the pushed image has the digests "ghcr.io/example/other@sha256:{b}"
     When the image "ghcr.io/example/app" is pushed

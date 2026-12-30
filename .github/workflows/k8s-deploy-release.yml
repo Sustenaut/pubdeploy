@@ -38,6 +38,10 @@
 #   its digest must be PyPI's: a wheel that differs from the released one is
 #   refused. The image gets them as the build arguments PACKAGE and
 #   PACKAGE_SHA256, beside the caller's build-args, and is tagged v<version>.
+# - An image the registry already keeps as v<version> (an earlier run of this
+#   workflow built it from the same tag and wheel) is deployed as it is: going
+#   back to a version that ran before builds nothing. A registry that can't be
+#   read is taken as one without it, and the image is built.
 # - Each deploys line ("DIR UNIT [VARIABLE]", as k8s-deploy.yml's) deploys
 #   inside the unit's concurrency group, deploy-<unit>, and only while its
 #   variable, if given, is "on".
@@ -208,7 +212,23 @@ jobs:
             [[ -f "$dir/kustomization.yaml" ]] || { echo "::error::deploys: $dir has no kustomization.yaml at the tag"; exit 1; }
           done
 
+      - name: Is the image kept?
+        id: kept
+        env:
+          IMAGE: ${{ inputs.image }}:v${{ inputs.version }}
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "$IMAGE is kept: it is deployed as it is, and not built again"
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$IMAGE is not kept: it is built"
+          fi
+
       - name: The build arguments
+        if: steps.kept.outputs.kept != 'true'
         id: args
         env:
           PACKAGE: ${{ inputs.package }}
@@ -227,6 +247,7 @@ jobs:
           echo "scope=${IMAGE##*/}-release" >> "$GITHUB_OUTPUT"
 
       - name: Build the image
+        if: steps.kept.outputs.kept != 'true'
         uses: Sustenaut/pubhost/actions/docker-build@51bb361ab4fca81c22b99b8299fbbbf09bf8875f # v0.5.1
         with:
           tags: ${{ inputs.image }}:v${{ inputs.version }}
@@ -234,12 +255,13 @@ jobs:
           build-args: ${{ steps.args.outputs.args }}
 
       - name: Check the image
-        if: inputs.check != ''
+        if: steps.kept.outputs.kept != 'true' && inputs.check != ''
         env:
           IMAGE: ${{ inputs.image }}:v${{ inputs.version }}
         run: ${{ inputs.check }}
 
       - name: Push the image
+        if: steps.kept.outputs.kept != 'true'
         env:
           IMAGE: ${{ inputs.image }}:v${{ inputs.version }}
           TOKEN: ${{ github.token }}

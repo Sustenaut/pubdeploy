@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "k8s-deploy-release.yml deploys an image the registry already keeps as v<version> as it is, without building it again, so a rollback to a version that ran before is quicker; a registry that can't be read is taken as one without it"
+}
