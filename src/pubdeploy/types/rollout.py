@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from .. import records
 from ..model import Context, Need, Result
 from . import GITHUB_FAILED, Base, at_once, github_refused, status, kubectl_json, kubectl_refused, schema
 from .github import GITHUB_NAME, NO_ORIGIN, gate_value
@@ -118,17 +119,11 @@ def recorded(ctx: Context) -> Recorded | None:
     if ctx.block.get("from", "main") != "main":
         return None
     found: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments?task=deploy:{ctx.namespace}&per_page=100", None)
-    records = [d for d in found or [] if (d.get("payload") or {}).get("commit")]
-    if not records:
+    deploys, held = records.read(found)
+    if not deploys:
         return None
-    newest = max(records, key=lambda d: int(d["id"]))
-    statuses: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments/{newest['id']}/statuses?per_page=100", None)
-    last = max(statuses or [{}], key=lambda s: int(s.get("id", 0)))
-    asked, held = max(((int(d["payload"].get("asked") or d["id"]), str(d["payload"]["commit"]))
-                       for d in records if d["payload"].get("hold") is True), default=(0, ""))
-    ended = max(int(d["payload"].get("ends") or 0) for d in records)
-    return Recorded(str(newest["payload"]["commit"]), str(last.get("state") or "in_progress"),
-                    held if asked > ended else "")
+    statuses: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments/{deploys[0].id}/statuses?per_page=100", None)
+    return Recorded(deploys[0].commit, records.ended(statuses), held.commit if held else "")
 
 
 class Rollout(Base):

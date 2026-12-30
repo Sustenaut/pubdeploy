@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`pubdeploy.jobs` declares `go-back` and `deploy-main` for a service whose deploy workflow passes `commit` and `end_hold` on to k8s-deploy.yml, for a pubrules that knows the inputs `ran` and `yes`. `pubdeploy.records` reads a unit's deployment records: its deploys, and the hold that stands. deploy.rollout uses it"
+}
