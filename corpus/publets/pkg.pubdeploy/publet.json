@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.20.6 is released as v0.20.6 from commit 687ba52643322c4bcfa1e96a73b0b4ddff22069a.",
+      "content": "pubdeploy 0.20.7 is released as v0.20.7 from commit 79e1c9d97981cc1c086cad134a266cfcb1051e55.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.20.6",
+            "0.20.7",
             "pubdeploy --version",
-            "pubdeploy 0.20.6",
-            "v0.20.6",
-            "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
+            "pubdeploy 0.20.7",
+            "v0.20.7",
+            "79e1c9d97981cc1c086cad134a266cfcb1051e55"
           ]
         ]
       },
-      "scope": "the published release v0.20.6 of pubdeploy",
+      "scope": "the published release v0.20.7 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
+          "revision": "79e1c9d97981cc1c086cad134a266cfcb1051e55"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.20.6 was released on 2026-12-29 from commit 687ba52643322c4bcfa1e96a73b0b4ddff22069a with these changes.",
+      "content": "pubdeploy 0.20.7 was released on 2026-12-30 from commit 79e1c9d97981cc1c086cad134a266cfcb1051e55 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,24 +58,28 @@
         "rows": [
           [
             "added",
-            "pubdeploy unplug and k8s-unplug.yml: take one thing away from a staging service for a few minutes, watch what happens, and always give it back"
+            "k8s-deploy.yml records each deploy as a GitHub deployment of its commit, with the image's digest, and deploys the image by that digest; its caller needs `deployments: write`, which the bump adds"
+          ],
+          [
+            "internal",
+            "Move to the latest pub* releases"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.6 of pubdeploy",
+      "scope": "the published release v0.20.7 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
+          "revision": "79e1c9d97981cc1c086cad134a266cfcb1051e55"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubdeploy 0.20.6 passed these security checks before release on 2026-12-29.",
+      "content": "pubdeploy 0.20.7 passed these security checks before release on 2026-12-30.",
       "data": {
         "columns": [
           {
@@ -107,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52614266744"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52699681490"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "8034fd79a5987c9e41c7c92103429d9fc03695f5799e83740d26bc920fe1bf0b"
+            "02889d95d1dade9ac47387dde45dc20ebfffbc5fce701eb4d5775230cc3d2b40"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
+            "79e1c9d97981cc1c086cad134a266cfcb1051e55"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
+            "79e1c9d97981cc1c086cad134a266cfcb1051e55"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.20.6 of pubdeploy",
+      "scope": "the published release v0.20.7 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "687ba52643322c4bcfa1e96a73b0b4ddff22069a"
+          "revision": "79e1c9d97981cc1c086cad134a266cfcb1051e55"
         }
       ]
     }
   },
-  "created": "2026-12-29T00:00:00Z",
+  "created": "2026-12-30T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
