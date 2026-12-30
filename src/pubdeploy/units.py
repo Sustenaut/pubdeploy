@@ -28,8 +28,10 @@ server's program deploys, and the namespace it deploys into) a line, and
 each line a unit. k8s-deploy.yml deploys what a run of the CI workflow
 tested, so the workflow must start on `workflow_run` of it, with `actions:
 read`, and on `workflow_dispatch`, by which the gate's and the rollout's
-fulfils run it; `pubdeploy bump` rewrites a caller started by `push`
-(`retrigger`).
+fulfils run it. It records each deploy, so the workflow must give it
+`deployments: write`: a called workflow that asks for more than its caller
+gives does not start at all. The bump that moves the pin rewrites a caller
+that lacks one of these (`retrigger`).
 """
 
 from __future__ import annotations
@@ -74,7 +76,7 @@ def trigger(ci: str) -> str:
 
 
 DISPATCH = "  workflow_dispatch: {}"
-PERMISSIONS = "permissions: { actions: read, contents: read, packages: write }"
+PERMISSIONS = "permissions: { actions: read, contents: read, deployments: write, packages: write }"
 
 
 # The one unit of an off-cluster block, which has no namespace to name it.
@@ -210,7 +212,7 @@ def release_trigger_problems(text: str, workflow: str) -> list[str]:
 
 def trigger_problems(text: str, workflow: str, ci: str) -> list[str]:
     """A caller of k8s-deploy.yml starts on workflow_run of the CI workflow
-    named `ci` (ci_name), with actions: read, and on workflow_dispatch."""
+    named `ci` (ci_name) and on workflow_dispatch, with actions: read and deployments: write."""
     m = K8S_DEPLOY.search(text)
     if not m:
         return []
@@ -223,17 +225,29 @@ def trigger_problems(text: str, workflow: str, ci: str) -> list[str]:
     runs = isinstance(run, dict) and ci in (run.get("workflows") or [])
     dispatched = isinstance(on, dict) and "workflow_dispatch" in on
     permissions = found.get("permissions") if isinstance(found, dict) else None
-    reads = isinstance(permissions, dict) and permissions.get("actions") in ("read", "write")
-    if runs and reads and dispatched:
+    given = permissions if isinstance(permissions, dict) else {}
+    allowed = given.get("actions") in ("read", "write") and given.get("deployments") == "write"
+    if runs and allowed and dispatched:
         return []
     return [f"deploy: {workflow} calls k8s-deploy.yml, which deploys what a run of {ci} "
-            f"tested, and a walk runs it by hand: under on, have\n{trigger(ci)}\n{DISPATCH}\nand\n{PERMISSIONS}"]
+            f"tested and records each deploy, and a walk runs it by hand: under on, have\n{trigger(ci)}\n{DISPATCH}\nand\n{PERMISSIONS}"]
+
+
+def permitted(given: list[str]) -> list[str]:
+    """The permissions, `name: access` each, with what k8s-deploy.yml asks for besides."""
+    out = [p for p in given if not re.match(r"deployments:\s*(read|none)\b", p)]
+    if not any(p.startswith("actions:") for p in out):
+        out.insert(0, "actions: read")
+    if not any(p.startswith("deployments:") for p in out):
+        at = next((i for i, p in enumerate(out) if p.startswith("packages:")), len(out))
+        out.insert(at, "deployments: write")
+    return out
 
 
 def retrigger(text: str, ci: str) -> str:
     """A caller of k8s-deploy.yml started by `push`, or by `workflow_run` of
     a workflow other than `ci`, started by `workflow_run` of `ci` instead,
-    with `actions: read`: the two lines trigger_problems names. Text it
+    with `actions: read` and `deployments: write`: what trigger_problems names. Text it
     cannot read as one of those shapes is left as it is."""
     text = re.sub(r"(\bworkflows:[ \t]*\[[ \t]*)(['\"]?)main\2([ \t]*\])",
                   lambda m: f"{m[1]}{m[2]}{ci}{m[2]}{m[3]}", text) if ci != "main" else text
@@ -269,8 +283,9 @@ def retrigger(text: str, ci: str) -> str:
             i += 1
             continue
         flow = re.match(r"^permissions:\s*\{(.*)\}\s*$", line)
-        if flow and "actions:" not in flow[1]:
-            out.append(f"permissions: {{ actions: read, {flow[1].strip()} }}\n")
+        if flow:
+            given = [p.strip() for p in flow[1].split(",") if p.strip()]
+            out.append(f"permissions: {{ {', '.join(permitted(given))} }}\n")
             i += 1
             continue
         if re.match(r"^permissions:\s*$", line):
@@ -280,9 +295,10 @@ def retrigger(text: str, ci: str) -> str:
             while i < len(lines) and lines[i].startswith((" ", "\t")):
                 block.append(lines[i])
                 i += 1
-            if not any(re.match(r"^\s+actions:", b) for b in block):
-                block.insert(0, "  actions: read\n")
-            out += block
+            indent = next((re.match(r"\s+", b)[0] for b in block if b.strip()), "  ")
+            given = [b.strip() for b in block if b.strip()]
+            wanted = permitted(given)
+            out += block if wanted == given else [f"{indent}{w}\n" for w in wanted] + [b for b in block if not b.strip()]
             continue
         out.append(line)
         i += 1

@@ -1103,7 +1103,7 @@ def caller(version: str, deploys: str, push: bool, dispatch: bool = True) -> str
         "on:\n  workflow_run: { workflows: [main], types: [completed], branches: [main] }\n"
         + ("  workflow_dispatch: {}\n" if dispatch else ""))
     permissions = "permissions: { contents: read, packages: write }\n" if push else (
-        "permissions: { actions: read, contents: read, packages: write }\n")
+        "permissions: { actions: read, contents: read, deployments: write, packages: write }\n")
     return (f"name: deploy\n{on}{permissions}jobs:\n  deploy:\n"
             f"    uses: example-org/pubdeploy/.github/workflows/k8s-deploy.yml@{version}\n"
             f"    with:\n      image: ghcr.io/example-org/example\n      deploys: |\n{lines}    secrets: inherit\n")

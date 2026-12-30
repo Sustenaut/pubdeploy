@@ -59,7 +59,7 @@ name: deploy
 on:
   workflow_run: { workflows: [main], types: [completed], branches: [main] }
   workflow_dispatch:
-permissions: { actions: read, contents: read, packages: write }
+permissions: { actions: read, contents: read, deployments: write, packages: write }
 jobs:
   deploy:
     uses: Sustenaut/pubdeploy/.github/workflows/k8s-deploy.yml@<commit> # vX.Y.Z
@@ -100,6 +100,13 @@ jobs:
   commit's own run deploys it, so an older one never lands over it. A deploy
   by hand (`workflow_dispatch`) deploys the commit it is given, once that
   has passed.
+- It deploys the image by the digest the push gave, beside the commit's tag, which
+  can be pushed again. Each deploy is recorded as a GitHub deployment of the
+  commit: the environment `record` names (`main`), the task `deploy:<unit>`, and
+  `unit`, `commit` and `digest` in its payload. The newest one that succeeded is
+  what the unit runs. A run's commit doesn't say that: a run can end well and
+  deploy nothing. This needs `deployments: write` from the caller, or the workflow
+  does not start; the bump that moves the pin adds it.
 - It deploys with `actions/deploy-ssh`: the unit as the command, the rendered
   manifests as `input`, to `deploy@` the variable `SUSTENAUT_SERVER`, with the
   host key in the variable `SUSTENAUT_KNOWN_HOSTS` and the key in the secret
@@ -643,9 +650,9 @@ need with no `unit` (`"unit": "other"` scopes one). Each is walked and
 journaled on its own; `--unit` walks one. When the workflow calls
 k8s-deploy.yml, `pubrules sync --check` fails unless its `deploys` lines and
 the units agree, and, from k8s-deploy.yml 0.31.0, unless the workflow
-starts on `workflow_run` of main with `actions: read`, and on
-`workflow_dispatch`, by which the gate's and the rollout's fulfils run it;
-`pubrules bump` rewrites a `push` trigger when it moves that pin across 0.31.0.
+starts on `workflow_run` of main with `actions: read` and `deployments: write`,
+and on `workflow_dispatch`, by which the gate's and the rollout's fulfils run
+it; `pubrules bump` rewrites a caller that lacks one of these as it moves the pin.
 
 A unit's `from` says what it runs: `main` (the default), each commit that
 passed CI on main, deployed by the workflow above; or `release`, a released
