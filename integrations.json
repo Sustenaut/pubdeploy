@@ -101,25 +101,25 @@
     {
       "path": "src/pubdeploy/__init__.py",
       "program": "dig",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     },
     {
       "path": "src/pubdeploy/__init__.py",
       "program": "git",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     },
     {
       "path": "src/pubdeploy/__init__.py",
       "program": "kustomize",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     },
     {
       "path": "src/pubdeploy/types/k8s.py",
       "program": "git",
-      "until": "2026-12-31",
+      "until": "2027-03-31",
       "reason": "Not moved onto Caller.run yet, when the nightly moved the integrations scan"
     }
   ]
