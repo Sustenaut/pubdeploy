@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pubdeploy takes pubbase 0.3 too (`pubbase>=0.2,<0.4`; its tests run on 0.3.0), so a project can install it beside pubdep 0.4.1, which needs pubbase 0.3. Nothing pubdeploy uses of pubbase changed in 0.3"
+}
