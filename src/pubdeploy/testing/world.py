@@ -306,6 +306,12 @@ class FakeApi:
         assert method == "GET", path
         if route == [""]:
             return {"default_branch": self.state["default_branch"]}
+        if route == ["deployments"]:
+            return [{"id": i, "payload": {"commit": sha, "hold": held}} for i, (task, sha, _, held) in enumerate(self.state.get("records", []), 1)
+                    if task == query["task"]]
+        if route[:1] == ["deployments"] and route[2:] == ["statuses"]:
+            state = self.state["records"][int(route[1]) - 1][2]
+            return [{"id": 2, "state": state}, {"id": 1, "state": "in_progress"}] if state else []
         if route[:1] == ["branches"]:
             return {"commit": {"sha": self.state["head"]}}
         if route[:2] == ["actions", "workflows"]:

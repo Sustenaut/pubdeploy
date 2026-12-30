@@ -103,10 +103,26 @@ jobs:
 - It deploys the image by the digest the push gave, beside the commit's tag, which
   can be pushed again. Each deploy is recorded as a GitHub deployment of the
   commit: the environment `record` names (`main`), the task `deploy:<unit>`, and
-  `unit`, `commit` and `digest` in its payload. The newest one that succeeded is
-  what the unit runs. A run's commit doesn't say that: a run can end well and
-  deploy nothing. This needs `deployments: write` from the caller, or the workflow
+  `unit`, `commit` and `digest` in its payload. While a unit's newest
+  record is a success, it says what the unit runs. A run's commit doesn't say that:
+  a run can end well and deploy nothing. After any other end nobody knows what it
+  runs, since the server applies the manifests before it waits, and takes nothing
+  back; the newest success is then the last version known to work. This needs `deployments: write` from the caller, or the workflow
   does not start; the bump that moves the pin adds it.
+- With `commit`, it goes back to a version that ran before. It deploys the image that
+  is kept, by its digest, with that commit's overlays and today's variables: nothing
+  is built, and no checks are waited for. It refuses a commit that isn't on the
+  default branch, that one of the units never ran successfully by the records, whose
+  image is gone, or that is from before the deploy block's `go_back` (`after`, a
+  commit, and `why`, the sentence a person is shown). All units of `deploys` that
+  are on go back together. It brings back no data and no settings, and what the newer version added
+  on the server stays.
+- From then on the units are held. A run without `commit` deploys nothing and says
+  so, whatever started it: a merge, a person, a changed variable, a heal. A run with
+  `end-hold` deploys main again and ends the hold. The hold is written before the
+  rollback waits for its turn, and a rollback that fails leaves it. A rollback gives
+  way only to a later one, or to a later `end-hold`. The caller offers
+  both as inputs of `workflow_dispatch` (the head of k8s-deploy.yml has the lines).
 - It deploys with `actions/deploy-ssh`: the unit as the command, the rendered
   manifests as `input`, to `deploy@` the variable `SUSTENAUT_SERVER`, with the
   host key in the variable `SUSTENAUT_KNOWN_HOSTS` and the key in the secret
@@ -462,7 +478,7 @@ does, type by type:
 | k8s.cronjob, service.health | a Job from the CronJob, waited for; a Job made by hand, NAME-pubrules-... or NAME-now, counts as the CronJob's success, as kubectl does not make it the CronJob's | kubectl that writes |
 | k8s.job-once | a one-off Job named as the need (a backfill, a migration), made with `kubectl create -f -` from a CronJob's template (`cronjob`) or a manifest holding one Job (`manifest`), `args` added to its first container's, `timeout` its active deadline, its time-to-live dropped so it stays as the record; the fulfil returns once it is made. Its check: ready when the Job completed, unknown while it runs, missing when it is not there, drift when it failed. A failed Job is made again only with `rerun: if-failed`, and the plan names the one Job that deletes ("no data is deleted") | kubectl that writes (and deletes Jobs, for a rerun) |
 | github.gate | the gate set on, once every need before it is ready, and the workflow run | gh |
-| deploy.rollout | the workflow run on the default branch, and waited for | gh |
+| deploy.rollout | the workflow run on the default branch, and waited for; checked by the unit's newest deployment record, where there is one | gh |
 | auth.sign-in-client | its Secret made on the server, from the client kept there; or the approval record written into `approvals` | the admin channel |
 
 The eight types that hold a secret's value are

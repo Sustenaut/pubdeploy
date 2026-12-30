@@ -102,15 +102,33 @@ class Gate(Base):
         return Result("missing", f"{variable} is {shown}, and every need before it is ready", fix=set_on)
 
 
+def recorded(ctx: Context) -> tuple[str, str, bool] | None:
+    """The commit of the unit's newest deploy as k8s-deploy.yml recorded it, the state it
+    ended in, and whether it holds the unit there, as going back does; None before its first record, or for a unit from releases. An older record says
+    nothing: what a failed deploy left on the server is not known."""
+    if ctx.block.get("from", "main") != "main":
+        return None
+    found: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments?task=deploy:{ctx.namespace}&per_page=30", None)
+    records = [d for d in found or [] if (d.get("payload") or {}).get("commit")]
+    if not records:
+        return None
+    newest = max(records, key=lambda d: int(d["id"]))
+    statuses: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments/{newest['id']}/statuses?per_page=100", None)
+    last = max(statuses or [{}], key=lambda s: int(s.get("id", 0)))
+    return (str(newest["payload"]["commit"]), str(last.get("state") or "in_progress"),
+            newest["payload"].get("hold") is True)
+
+
 class Rollout(Base):
-    """The latest deploy run on the default branch passed on its head, and
-    every Deployment in the namespace has its replicas ready."""
+    """The latest deploy run on the default branch passed, the unit runs the branch's
+    head, and every Deployment in the namespace has its replicas ready. What the unit runs
+    is its newest deployment record's word; the run's commit, before there is one."""
     type = "deploy.rollout"
     stop = "continue"
     stop_warning = "the deploy workflow keeps running on GitHub; cancel the run there to end it"
     grade = "auto"
-    # Two GitHub calls, then three at once, at about 0.6 s each, and a kubectl call.
-    budget = 8.0
+    # Two GitHub calls, three at once, then two, at about 0.6 s each, and a kubectl call.
+    budget = 9.0
     fulfil_budget = 900.0
     singleton = True
 
@@ -165,6 +183,22 @@ class Rollout(Base):
             how = run.get("conclusion") or run.get("status") or "unknown"
             return Result("drift", f"the last deploy, of {sha[:7]}, is {how}",
                           fix=f"see why in gh run view {run.get('id')} -R {ctx.slug}, then rerun it")
+        try:
+            record = recorded(ctx)
+        except GITHUB_FAILED as e:
+            return github_refused(e, f"the deployments of {ctx.namespace}")
+        if record:
+            sha, state, held = record
+            if held:
+                how = "runs an older version" if state == "success" else f"was to go back, which is {state}"
+                return Result("drift", f"{ctx.namespace} {how}, {sha[:7]}, and is held there", fixable=False,
+                              fix=f"once {branch} is mended: gh workflow run {workflow} -R {ctx.slug} -f end_hold=true")
+            if state == "in_progress":
+                return Result("unknown", f"the deploy of {sha[:7]} has not ended, or its end was not recorded",
+                              fix=f"gh run list -R {ctx.slug} --workflow {workflow}")
+            if state != "success":
+                return Result("drift", f"the last deploy, of {sha[:7]}, ended in {state}: what {ctx.namespace} runs is not known",
+                              fix=f"gh run list -R {ctx.slug} --workflow {workflow}, and see why; then run it again")
         if head and sha != head:
             return Result("drift", f"{branch} is at {head[:7]}, the last passed deploy is of {sha[:7]}",
                           fix=f"wait for {workflow} on {head[:7]}, or gh workflow run {workflow} -R {ctx.slug}")
