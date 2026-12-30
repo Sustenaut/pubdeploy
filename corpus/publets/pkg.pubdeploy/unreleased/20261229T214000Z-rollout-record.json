@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "deploy.rollout goes by a unit's newest deployment record, where k8s-deploy.yml wrote one: after a failed deploy it no longer takes an earlier success for what runs"
-}
