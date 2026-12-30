@@ -217,6 +217,12 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     And GitHub was given a hold of "example" at the commit, asked for as 5
     And the deployment 5 is inactive
 
+  Scenario: A record made whose next write fails is still marked by how the deploy ended
+    Given GitHub takes 1 write, and refuses the rest
+    When the deploy of the unit "example" is recorded in "main", going back as 5 again
+    Then it fails
+    And the record handed on is 7
+
   Scenario: The deploy that ends a hold says which it ended
     When the deploy of the unit "example" is recorded in "main", ending holds up to 6
     Then it succeeds

@@ -202,7 +202,7 @@ if args[:2] == ["-X", "POST"]:
     tried = os.environ["FAKE_GH"] + ".tried"
     n = int(open(tried).read()) if os.path.exists(tried) else 0
     open(tried, "w").write(str(n + 1))
-    if n < state["refuses"]:
+    if n < state["refuses"] or n >= state.get("takes", n + 1):
         sys.exit("HTTP 502")
     given = json.load(sys.stdin) if "--input" in args else dict(a.split("=", 1) for a in args if "=" in a)
     with open(os.environ["FAKE_GH"] + ".posts", "a") as posts:
@@ -324,6 +324,16 @@ def ready_recording(ctx, tmp_path, monkeypatch, gh, record):
 @given(parsers.parse("GitHub refuses the next {n:d} writes"))
 def refuses_writes(gh, n):
     gh["refuses"] = n
+
+
+@given(parsers.parse("GitHub takes {n:d} write, and refuses the rest"))
+def takes_writes(gh, n):
+    gh["takes"] = n
+
+
+@then(parsers.parse("the record handed on is {id_:d}"))
+def handed_on(tmp_path, id_):
+    assert output(tmp_path) == f"id={id_}\n", output(tmp_path)
 
 
 def output(tmp_path) -> str:

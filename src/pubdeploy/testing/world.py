@@ -307,7 +307,7 @@ class FakeApi:
         if route == [""]:
             return {"default_branch": self.state["default_branch"]}
         if route == ["deployments"]:
-            return [{"id": i, "payload": {"commit": sha, "hold": held}} for i, (task, sha, _, held) in enumerate(self.state.get("records", []), 1)
+            return [{"id": i, "payload": {"commit": sha, **payload}} for i, (task, sha, _, payload) in enumerate(self.state.get("records", []), 1)
                     if task == query["task"]]
         if route[:1] == ["deployments"] and route[2:] == ["statuses"]:
             state = self.state["records"][int(route[1]) - 1][2]

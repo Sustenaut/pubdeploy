@@ -13,7 +13,7 @@ and the deploy workflow is run on the default branch; the rollout runs it
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..model import Context, Need, Result
 from . import GITHUB_FAILED, Base, at_once, github_refused, status, kubectl_json, kubectl_refused, schema
@@ -102,21 +102,33 @@ class Gate(Base):
         return Result("missing", f"{variable} is {shown}, and every need before it is ready", fix=set_on)
 
 
-def recorded(ctx: Context) -> tuple[str, str, bool] | None:
-    """The commit of the unit's newest deploy as k8s-deploy.yml recorded it, the state it
-    ended in, and whether it holds the unit there, as going back does; None before its first record, or for a unit from releases. An older record says
-    nothing: what a failed deploy left on the server is not known."""
+class Recorded(NamedTuple):
+    commit: str
+    state: str  # what its deploy ended in, or "in_progress"
+    held: str  # the commit the unit went back to and is held at, or ""
+
+
+def recorded(ctx: Context) -> Recorded | None:
+    """The unit's newest deploy as k8s-deploy.yml recorded it, and where the unit is held;
+    None before its first record, or for a unit from releases. An older record doesn't say
+    what runs: what a failed deploy left on the server is not known. Whether the unit is
+    held is judged over all of them, as that workflow's gate does: the last hold asked for,
+    unless a record says it ended holds up to it. A deploy that had passed the gate before the
+    hold is recorded after it, and ends nothing."""
     if ctx.block.get("from", "main") != "main":
         return None
-    found: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments?task=deploy:{ctx.namespace}&per_page=30", None)
+    found: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments?task=deploy:{ctx.namespace}&per_page=100", None)
     records = [d for d in found or [] if (d.get("payload") or {}).get("commit")]
     if not records:
         return None
     newest = max(records, key=lambda d: int(d["id"]))
     statuses: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments/{newest['id']}/statuses?per_page=100", None)
     last = max(statuses or [{}], key=lambda s: int(s.get("id", 0)))
-    return (str(newest["payload"]["commit"]), str(last.get("state") or "in_progress"),
-            newest["payload"].get("hold") is True)
+    asked, held = max(((int(d["payload"].get("asked") or d["id"]), str(d["payload"]["commit"]))
+                       for d in records if d["payload"].get("hold") is True), default=(0, ""))
+    ended = max(int(d["payload"].get("ends") or 0) for d in records)
+    return Recorded(str(newest["payload"]["commit"]), str(last.get("state") or "in_progress"),
+                    held if asked > ended else "")
 
 
 class Rollout(Base):
@@ -190,9 +202,12 @@ class Rollout(Base):
         if record:
             sha, state, held = record
             if held:
+                mended = f"once {branch} is mended: gh workflow run {workflow} -R {ctx.slug} -f end_hold=true"
+                if sha != held:
+                    return Result("drift", f"{ctx.namespace} is held at {held[:7]}, and a deploy of {sha[:7]} came after the hold",
+                                  fixable=False, fix=f"wait for the run that goes back, or start it again with -f commit={held}; {mended}")
                 how = "runs an older version" if state == "success" else f"was to go back, which is {state}"
-                return Result("drift", f"{ctx.namespace} {how}, {sha[:7]}, and is held there", fixable=False,
-                              fix=f"once {branch} is mended: gh workflow run {workflow} -R {ctx.slug} -f end_hold=true")
+                return Result("drift", f"{ctx.namespace} {how}, {sha[:7]}, and is held there", fixable=False, fix=mended)
             if state == "in_progress":
                 return Result("unknown", f"the deploy of {sha[:7]} has not ended, or its end was not recorded",
                               fix=f"gh run list -R {ctx.slug} --workflow {workflow}")

@@ -486,13 +486,14 @@ jobs:
                 description: ($sha[:7] + " to " + $unit)}' |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
           fi
+          # Before the writes that follow: if one fails, the record is still marked as failed.
+          echo "id=$id" >> "$GITHUB_OUTPUT"
           if [[ "$AGAIN" == true ]]; then
             echo "Another deploy was recorded after the hold $BACK: held again, by $id."
             gh api -X POST "repos/$REPO/deployments/$BACK/statuses" -f state=inactive >/dev/null
           fi
           gh api -X POST "repos/$REPO/deployments/$id/statuses" -f state=in_progress >/dev/null
           echo "Recorded deployment $id of $SHA to $UNIT."
-          echo "id=$id" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to the server
         id: deploy
