@@ -56,8 +56,11 @@
 # From then on the units are held: a run without `commit` (a merge's, or one started by
 # hand or by a program) deploys nothing, until one with `end-hold` deploys again. The
 # hold is `hold` in the record's payload, and it is written before the run waits for its
-# turn, so a merge that is ahead of it in the queue stops too. A rollback that fails
-# leaves its hold. What the caller passes on:
+# turn, so a merge that is ahead of it in the queue stops too. A merge that had passed
+# the check just before still deploys and is recorded; the rollback then writes its hold
+# again (`asked`: the first one), so that the newest record says what runs. It gives way
+# only to a later rollback, or to a later end of its hold (`ends`: the newest record when
+# that was asked for). A rollback that fails leaves its hold. What the caller passes on:
 #
 #   on:
 #     workflow_dispatch:
@@ -181,8 +184,10 @@ jobs:
           while read -r dir unit gate; do
             [[ -n "$dir" ]] || continue
             [[ "$unit" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || fail "deploys: '$unit' is not a unit name"
-            [[ -z "$gate" || "$(jq -r --arg name "$gate" '.[$name] // ""' <<<"$VARS")" == on ]] ||
-              fail "$gate is not on: $unit is not deployed"
+            if [[ -n "$gate" && "$(jq -r --arg name "$gate" '.[$name] // ""' <<<"$VARS")" != on ]]; then
+              echo "::notice::$gate is not on: $unit is left out"
+              continue
+            fi
             digest=
             for id in $(gh api "repos/$REPO/deployments?sha=$SHA&environment=$RECORD&task=deploy:$unit&per_page=100" --jq 'sort_by(-.id)[].id'); do
               state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=100" --jq 'max_by(.id).state // ""')
@@ -195,7 +200,7 @@ jobs:
             deploys=$(jq -c --arg dir "$dir" --arg unit "$unit" --arg gate "$gate" --arg digest "$digest" \
               '. + [{dir: $dir, unit: $unit, gate: $gate, digest: $digest}]' <<<"$deploys")
           done <<<"$DEPLOYS"
-          [[ "$deploys" != '[]' ]] || fail "deploys: no units"
+          [[ "$deploys" != '[]' ]] || fail "deploys: no unit that is on"
 
           held='[]'
           while read -r one; do
@@ -233,7 +238,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RECORD: ${{ inputs.record }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
+          [[ "$ATTEMPT" == 1 ]] ||
+            { echo "::error::a run again would end a hold made since: start a new run with end_hold"; exit 1; }
           through=$(gh api "repos/$REPO/deployments?environment=$RECORD&per_page=100" --jq 'map(.id) | max // 0')
           echo "through=$through" >> "$GITHUB_OUTPUT"
 
@@ -427,10 +435,12 @@ jobs:
           BACK: ${{ matrix.id }}
           ENDS: ${{ needs.ready.outputs.ends }}
         run: |
-          newest=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" \
-            --jq 'max_by(.id) // {} | "\(.id // 0) \(.payload.hold? == true) \(.payload.commit? // "")"')
-          read -r id held commit <<<"$newest"
-          [[ "$id" =~ ^[0-9]+$ && "$held" =~ ^(true|false)$ ]] || { echo "::error::whether $UNIT is held could not be read"; exit 1; }
+          # The last hold asked for, the last record whose holds were ended, the newest record.
+          said=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" --jq '
+            (map(select(.payload.hold? == true) | {asked: (.payload.asked // .id), commit: .payload.commit}) | max_by(.asked)) as $hold
+            | "\($hold.asked // 0) \(map(.payload.ends? // 0) | max // 0) \(map(.id) | max // 0) \($hold.commit // "")"')
+          read -r asked ended newest commit <<<"$said"
+          [[ "$asked $ended $newest" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || { echo "::error::whether $UNIT is held could not be read"; exit 1; }
           head=$SHA
           if [[ "$EVENT" != workflow_dispatch ]]; then
             head=$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha)
@@ -439,14 +449,17 @@ jobs:
             echo "::notice::SUSTENAUT_SERVER is not set: nothing is deployed"
           elif [[ -n "$GATE" && "$GATE_VALUE" != on ]]; then
             echo "::notice::$GATE is not on: $UNIT is not deployed"
-          elif [[ -n "$BACK" && "$id" != "$BACK" ]]; then
-            echo "::notice::a newer deploy of $UNIT was asked for since: it does not go back to $SHA"
-          elif [[ -z "$BACK" && "$held" == true ]] && (( id > ${ENDS:-0} )); then
+          elif [[ -n "$BACK" ]] && (( asked > BACK )); then
+            echo "::warning::$UNIT was asked to go back to $commit since: it does not go back to $SHA"
+          elif [[ -n "$BACK" ]] && (( ended >= BACK )); then
+            echo "::warning::$UNIT was asked to deploy again since, which ended its hold: it does not go back to $SHA"
+          elif [[ -z "$BACK" ]] && (( asked > ended && asked > ${ENDS:-0} )); then
             echo "::warning::$UNIT went back to $commit and is held there: $SHA is not deployed. Run this workflow with end_hold to deploy again"
           elif [[ "$head" != "$SHA" ]]; then
             echo "::notice::$BRANCH has moved on from $SHA to $head, which its own run deploys: $UNIT is not deployed"
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
+            if [[ -n "$BACK" && "$newest" != "$BACK" ]]; then echo "again=true" >> "$GITHUB_OUTPUT"; fi
           fi
 
       - name: Record the deployment
@@ -460,12 +473,23 @@ jobs:
           SHA: ${{ needs.back.outputs.sha || needs.ready.outputs.sha }}
           DIGEST: ${{ matrix.digest || needs.build.outputs.digest }}
           BACK: ${{ matrix.id }}
+          AGAIN: ${{ steps.gate.outputs.again }}
+          ENDS: ${{ needs.ready.outputs.ends }}
         run: |
           id=$BACK
-          [[ -n "$id" ]] || id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$DIGEST" \
-            '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
-              payload: {unit: $unit, commit: $sha, digest: $digest}, description: ($sha[:7] + " to " + $unit)}' |
-            gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+          if [[ -z "$BACK" || "$AGAIN" == true ]]; then
+            id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$DIGEST" \
+              --argjson back "${BACK:-null}" --argjson ends "${ENDS:-null}" \
+              '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
+                payload: ({unit: $unit, commit: $sha, digest: $digest}
+                  + if $back then {hold: true, asked: $back} else {} end + if $ends then {ends: $ends} else {} end),
+                description: ($sha[:7] + " to " + $unit)}' |
+              gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+          fi
+          if [[ "$AGAIN" == true ]]; then
+            echo "Another deploy was recorded after the hold $BACK: held again, by $id."
+            gh api -X POST "repos/$REPO/deployments/$BACK/statuses" -f state=inactive >/dev/null
+          fi
           gh api -X POST "repos/$REPO/deployments/$id/statuses" -f state=in_progress >/dev/null
           echo "Recorded deployment $id of $SHA to $UNIT."
           echo "id=$id" >> "$GITHUB_OUTPUT"

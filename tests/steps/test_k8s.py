@@ -400,10 +400,12 @@ def posts(tmp_path):
     return [json.loads(line) for line in (tmp_path / "gh.json.posts").read_text().splitlines()]
 
 
-@when(parsers.parse('the deploy of the unit "{unit}" is recorded in "{record}"'), target_fixture="result")
-def record(ctx, tmp_path, monkeypatch, gh, unit, record):
+@when(parsers.re(r'the deploy of the unit "(?P<unit>[^"]+)" is recorded in "(?P<record>[^"]+)"'
+                 r'(?:, going back as (?P<back>\d+) again|, ending holds up to (?P<ends>\d+))?$'), target_fixture="result")
+def record(ctx, tmp_path, monkeypatch, gh, unit, record, back, ends):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Record the deployment"),
-                      {"RECORD": record, "UNIT": unit, "SHA": SHA, "DIGEST": DIGEST})
+                      {"RECORD": record, "UNIT": unit, "SHA": SHA, "DIGEST": DIGEST,
+                       "BACK": back or "", "AGAIN": "true" if back else "", "ENDS": ends or ""})
 
 
 @then(parsers.parse('GitHub was given a deployment of the commit to "{record}", with the task "{task}" and the commit '
@@ -512,11 +514,45 @@ def to_deploy(tmp_path, unit, digest, id_):
     assert json.loads(given["deploys"]) == [{"dir": "k8s", "unit": unit, "gate": "", "digest": spelled(digest), "id": id_}]
 
 
-@given(parsers.re(r'the newest record of "(?P<unit>[^"]+)" is (?P<n>\d+), which (?P<no>does not hold|holds) it$'))
-def newest_record(gh, unit, n, no):
-    while len(gh["records"]) < int(n) - 1:
+@given(parsers.parse('the records of "{unit}" are "{records}"'))
+def records_are(gh, unit, records):
+    for said in records.split(", "):
+        word, last = said.split()[0], said.split()[-1]
+        given = {"plain": {}, "hold": {"hold": True}, "ends": {"ends": int(last) if last.isdigit() else 0}}[word]
+        asked = {"asked": int(last)} if word == "hold" and last.isdigit() else {}
+        add_record(gh, unit, payload={"commit": HEAD, **given, **asked})
+
+
+@given(parsers.parse('the newest record of "{unit}" is {n:d}, which holds it'))
+def newest_record(gh, unit, n):
+    while len(gh["records"]) < n - 1:
         add_record(gh, unit, payload={"commit": HEAD, "hold": True})
-    add_record(gh, unit, payload={"commit": HEAD, **({"hold": True} if no == "holds" else {})})
+    add_record(gh, unit, payload={"commit": HEAD, "hold": True})
+
+
+@then("the gate holds it again")
+def holds_again(tmp_path):
+    assert output(tmp_path) == "deploy=true\nagain=true\n", output(tmp_path)
+
+
+@then(parsers.parse('GitHub was given a hold of "{unit}" at the commit, asked for as {asked:d}'))
+def hold_again(tmp_path, unit, asked):
+    assert posts(tmp_path)[0][1]["payload"] == {"unit": unit, "commit": SHA, "digest": DIGEST, "hold": True, "asked": asked}
+
+
+@then(parsers.parse("the deployment {id_:d} is inactive"))
+def inactive(tmp_path, id_):
+    assert [f"repos/example/service/deployments/{id_}/statuses", {"state": "inactive"}] in posts(tmp_path)
+
+
+@then(parsers.parse('GitHub was given a record of "{unit}" that ends holds up to {ends:d}'))
+def ends_up_to(tmp_path, unit, ends):
+    assert posts(tmp_path)[0][1]["payload"] == {"unit": unit, "commit": SHA, "digest": DIGEST, "ends": ends}
+
+
+@when(parsers.parse("the holds to end are read, on attempt {n:d}"), target_fixture="result")
+def ends_read(ctx, tmp_path, monkeypatch, gh, n):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("ready", "Which holds it ends"), {"RECORD": "main", "ATTEMPT": str(n)})
 
 
 @given("GitHub refuses to say what is on record")

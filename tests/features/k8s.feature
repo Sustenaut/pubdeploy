@@ -171,7 +171,61 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
       | it isn't on main          | success | k8s example                   | the commit is on another branch              | is not a commit of main                           |
       | it is from before the end | success | k8s example                   | nobody goes back that far: "the data moved"  | the data moved                                    |
       | its image is gone         | success | k8s example                   | the registry no longer has it                | is not kept                                       |
-      | the unit is off           | success | k8s example DEPLOY_EXAMPLE    | nothing else                                 | DEPLOY_EXAMPLE is not on                          |
+      | no unit is on             | success | k8s example DEPLOY_EXAMPLE    | nothing else                                 | no unit that is on                                |
+
+  Scenario: A unit that is off is left out, as a merge leaves it out
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    When the units "k8s-two two DEPLOY_TWO; k8s example" go back to the commit
+    Then it succeeds
+    And it prints "DEPLOY_TWO is not on: two is left out"
+    And the units to deploy are "example with sha256:{a} as 7"
+
+  Scenario Outline: A rollback and what was recorded after it: <after>
+    A deploy reads the holds a moment before it records itself, so its record can come
+    after a hold it did not see.
+    Given the records of "example" are "<records>"
+    When the deploy gate runs for a "workflow_dispatch", going back as 2
+    Then it succeeds
+    And the gate <does>
+    When the deploy gate runs for a "workflow_run", asking nothing
+    Then the gate <merge>
+
+    Examples:
+      | after                                    | records                       | does             | merge           |
+      | nothing                                  | plain, hold                   | deploys          | does not deploy |
+      | a merge that had passed the gate         | plain, hold, plain            | holds it again   | does not deploy |
+      | two such merges                          | plain, hold, plain, plain     | holds it again   | does not deploy |
+      | a later rollback                         | plain, hold, hold             | does not deploy  | does not deploy |
+      | a later rollback, and a merge            | plain, hold, hold, plain      | does not deploy  | does not deploy |
+      | an earlier rollback that held it again   | hold, hold, hold asked as 1   | holds it again   | does not deploy |
+      | the end of its hold                      | plain, hold, ends up to 2     | does not deploy  | deploys         |
+      | the end of an earlier hold               | hold, hold, ends up to 1      | holds it again   | does not deploy |
+
+  Scenario Outline: The end of a hold counts from when the hold was first asked for
+    Given the records of "example" are "<records>"
+    When the deploy gate runs for a "workflow_dispatch", ending holds up to 2
+    Then the gate <does>
+
+    Examples:
+      | records                       | does            |
+      | hold, plain, hold asked as 1  | deploys         |
+      | plain, plain, hold            | does not deploy |
+
+  Scenario: A rollback that comes after a merge's record writes its hold again
+    When the deploy of the unit "example" is recorded in "main", going back as 5 again
+    Then it succeeds
+    And GitHub was given a hold of "example" at the commit, asked for as 5
+    And the deployment 5 is inactive
+
+  Scenario: The deploy that ends a hold says which it ended
+    When the deploy of the unit "example" is recorded in "main", ending holds up to 6
+    Then it succeeds
+    And GitHub was given a record of "example" that ends holds up to 6
+
+  Scenario: A run with end-hold that is run again ends nothing
+    When the holds to end are read, on attempt 2
+    Then it fails
+    And it prints "start a new run with end_hold"
 
   Scenario Outline: A held unit gets nothing until the hold is ended: <who>
     Given the newest record of "example" is 7, which holds it
@@ -189,7 +243,7 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
       | an end asked for before it    | workflow_dispatch | ending holds up to 6   | does not deploy |
 
   Scenario: A deploy after the hold ended goes on as before
-    Given the newest record of "example" is 8, which does not hold it
+    Given the records of "example" are "hold, ends up to 1, plain"
     When the deploy gate runs for a "workflow_run", asking nothing
     Then it succeeds
     And the gate deploys

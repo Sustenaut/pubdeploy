@@ -747,7 +747,7 @@ def in_order(jobs):
 
 @then(parsers.parse('its unplug job takes the lock "{group}", and no run it waits for is cancelled'))
 def lock(jobs, group):
-    assert jobs["unplug"]["concurrency"] == {"group": group, "cancel-in-progress": False}
+    assert jobs["unplug"]["concurrency"] == {"group": group, "cancel-in-progress": False, "queue": "max"}
     deploy = yaml.safe_load(WORKFLOW.with_name("k8s-deploy.yml").read_text())["jobs"]["deploy"]
     assert deploy["concurrency"]["group"] == "deploy-${{ matrix.unit }}"
 
