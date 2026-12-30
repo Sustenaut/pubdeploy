@@ -115,14 +115,18 @@ jobs:
   default branch, that one of the units never ran successfully by the records, whose
   image is gone, or that is from before the deploy block's `go_back` (`after`, a
   commit, and `why`, the sentence a person is shown). All units of `deploys` that
-  are on go back together. It brings back no data and no settings, and what the newer version added
-  on the server stays.
+  are on go back together. The data stays, and so do the settings kept outside the
+  repository; what the repository itself says of the deploy goes back with the version.
+  What the newer version added on the server stays.
 - From then on the units are held. A run without `commit` deploys nothing and says
   so, whatever started it: a merge, a person, a changed variable, a heal. A run with
   `end-hold` deploys main again and ends the hold. The hold is written before the
   rollback waits for its turn, and a rollback that fails leaves it. A rollback gives
   way only to a later one, or to a later `end-hold`. The caller offers
   both as inputs of `workflow_dispatch` (the head of k8s-deploy.yml has the lines).
+- A caller's `render` that waits for something keeps the unit's turn, and a rollback
+  waits behind it. So it asks `"$HELD" stops` at each round, and ends once that
+  ends 0: the run then deploys nothing.
 - It deploys with `actions/deploy-ssh`: the unit as the command, the rendered
   manifests as `input`, to `deploy@` the variable `SUSTENAUT_SERVER`, with the
   host key in the variable `SUSTENAUT_KNOWN_HOSTS` and the key in the secret

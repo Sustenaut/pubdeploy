@@ -92,7 +92,7 @@ on:
         type: string
         default: ''
       render:
-        description: A command run in each overlay directory after its image is set and before it is built, such as kustomize edit add configmap, with the caller's variables as JSON in VARS.
+        description: A command run in each overlay directory after its image is set and before it is built, such as kustomize edit add configmap, with the caller's variables as JSON in VARS. One that waits asks `"$HELD" stops` at each round, and ends once that is so, since a rollback waits behind it.
         type: string
         default: ''
       build-args:
@@ -396,11 +396,40 @@ jobs:
           DIGEST: ${{ matrix.digest || needs.build.outputs.digest }}
         run: kustomize edit set image "${IMAGE}=${IMAGE}:${SHA}@${DIGEST}"
 
+      # The one place that knows what a hold is, for the gate below and for a render that
+      # waits. On its own it prints the last hold asked for, the last record whose holds
+      # were ended, the newest record, and the hold's commit. With `stops` it ends 0 when
+      # a hold keeps this run from deploying, and says so.
+      - name: Write how a hold is read
+        env:
+          HELD: ${{ runner.temp }}/held
+        run: |
+          cat > "$HELD" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          said=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" --jq '
+            (map(select(.payload.hold? == true) | {asked: (.payload.asked // .id), commit: .payload.commit}) | max_by(.asked)) as $hold
+            | "\($hold.asked // 0) \(map(.payload.ends? // 0) | max // 0) \(map(.id) | max // 0) \($hold.commit // "")"')
+          read -r asked ended newest commit <<<"$said"
+          [[ "$asked $ended $newest" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || exit 2
+          if [[ "${1:-}" != stops ]]; then echo "$said"; exit 0; fi
+          [[ -z "$BACK" ]] && (( asked > ended && asked > ${ENDS:-0} )) || exit 1
+          echo "$UNIT went back to $commit and is held there"
+          EOF
+          chmod +x "$HELD"
+
       - name: Prepare the overlay
         if: inputs.render != ''
         working-directory: ${{ matrix.dir }}
         env:
           VARS: ${{ toJSON(vars) }}
+          HELD: ${{ runner.temp }}/held
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RECORD: ${{ inputs.record }}
+          UNIT: ${{ matrix.unit }}
+          BACK: ${{ matrix.id }}
+          ENDS: ${{ needs.ready.outputs.ends }}
         run: ${{ inputs.render }}
 
       - name: Render the manifests
@@ -422,6 +451,7 @@ jobs:
       - name: Is it deployed?
         id: gate
         env:
+          HELD: ${{ runner.temp }}/held
           SERVER: ${{ vars.SUSTENAUT_SERVER }}
           UNIT: ${{ matrix.unit }}
           GATE: ${{ matrix.gate }}
@@ -435,12 +465,8 @@ jobs:
           BACK: ${{ matrix.id }}
           ENDS: ${{ needs.ready.outputs.ends }}
         run: |
-          # The last hold asked for, the last record whose holds were ended, the newest record.
-          said=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" --jq '
-            (map(select(.payload.hold? == true) | {asked: (.payload.asked // .id), commit: .payload.commit}) | max_by(.asked)) as $hold
-            | "\($hold.asked // 0) \(map(.payload.ends? // 0) | max // 0) \(map(.id) | max // 0) \($hold.commit // "")"')
+          said=$("$HELD") || { echo "::error::whether $UNIT is held could not be read"; exit 1; }
           read -r asked ended newest commit <<<"$said"
-          [[ "$asked $ended $newest" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || { echo "::error::whether $UNIT is held could not be read"; exit 1; }
           head=$SHA
           if [[ "$EVENT" != workflow_dispatch ]]; then
             head=$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha)

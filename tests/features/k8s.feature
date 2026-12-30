@@ -254,6 +254,24 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     Then it succeeds
     And the gate deploys
 
+  Scenario Outline: A render that waits learns that its run is stopped: <who>
+    A rollback waits behind the run whose turn it is, so one that waits on something
+    has to end once a hold is asked for.
+    Given the newest record of "example" is 7, which holds it
+    When a render that waits asks whether its run is stopped, <asking>
+    Then the exit code is <code>
+
+    Examples:
+      | who                 | asking               | code |
+      | a merge             | asking nothing       | 0    |
+      | the rollback itself | going back as 7      | 1    |
+      | the end of the hold | ending holds up to 7 | 1    |
+
+  Scenario: A render that waits goes on when whether it is held can't be read
+    Given GitHub refuses to say what is on record
+    When a render that waits asks whether its run is stopped, asking nothing
+    Then it fails
+
   Scenario: A hold that can't be read stops the deploy
     Given GitHub refuses to say what is on record
     When the deploy gate runs for a "workflow_run", asking nothing
