@@ -213,6 +213,34 @@ Feature: pubrules deploy check walks every need, and changes nothing
     And it prints "example runs an older version, 0ld0ld0, and is held there"
     And it prints "-f end_hold=true"
 
+  Scenario: A merge recorded just after the hold doesn't end it
+    Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "success", and holds it there
+    And the unit "example" has a deploy of "abc1234" on record, which ended in "success"
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is drift
+    And it prints "example is held at 0ld0ld0, and a deploy of abc1234 came after the hold"
+    And it prints "-f end_hold=true"
+
+  Scenario: The hold that counts is the last one asked for, not the last one written
+    Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "inactive", and holds it there
+    And the unit "example" has a deploy of "01de401" on record, which ended in "success", and holds it there
+    And the unit "example" has a deploy of "0ld0ld0" on record, which ended in "success", and holds it there, as first asked for by 1
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is drift
+    And it prints "example is held at 01de401, and a deploy of 0ld0ld0 came after the hold"
+
+  Scenario Outline: A hold is over once a record says it ended it: <ends>
+    Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "inactive", and holds it there
+    And the unit "example" has a deploy of "0ld0ld0" on record, which ended in "success", and holds it there
+    And the unit "example" has a deploy of "abc1234" on record, which ended in "success", and ends holds up to <ends>
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is <state>
+
+    Examples:
+      | ends | state |
+      | 2    | ready |
+      | 1    | drift |
+
   Scenario: A deploy whose end is not recorded is unknown
     Given the unit "example" has a deploy of "abc1234" on record, which has not ended
     When I run pubdeploy "check"

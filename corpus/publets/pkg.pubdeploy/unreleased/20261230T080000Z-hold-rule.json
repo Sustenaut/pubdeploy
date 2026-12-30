@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "deploy.rollout judges whether a unit is held as k8s-deploy.yml's gate does: a merge recorded just after a hold no longer hides it"
+}
