@@ -102,9 +102,9 @@ class Gate(Base):
         return Result("missing", f"{variable} is {shown}, and every need before it is ready", fix=set_on)
 
 
-def recorded(ctx: Context) -> tuple[str, str] | None:
-    """The commit of the unit's newest deploy as k8s-deploy.yml recorded it, and the state it
-    ended in; None before its first record, or for a unit from releases. An older record says
+def recorded(ctx: Context) -> tuple[str, str, bool] | None:
+    """The commit of the unit's newest deploy as k8s-deploy.yml recorded it, the state it
+    ended in, and whether it holds the unit there, as going back does; None before its first record, or for a unit from releases. An older record says
     nothing: what a failed deploy left on the server is not known."""
     if ctx.block.get("from", "main") != "main":
         return None
@@ -115,7 +115,8 @@ def recorded(ctx: Context) -> tuple[str, str] | None:
     newest = max(records, key=lambda d: int(d["id"]))
     statuses: Any = ctx.gh("GET", f"repos/{ctx.slug}/deployments/{newest['id']}/statuses?per_page=100", None)
     last = max(statuses or [{}], key=lambda s: int(s.get("id", 0)))
-    return str(newest["payload"]["commit"]), str(last.get("state") or "in_progress")
+    return (str(newest["payload"]["commit"]), str(last.get("state") or "in_progress"),
+            newest["payload"].get("hold") is True)
 
 
 class Rollout(Base):
@@ -187,7 +188,11 @@ class Rollout(Base):
         except GITHUB_FAILED as e:
             return github_refused(e, f"the deployments of {ctx.namespace}")
         if record:
-            sha, state = record
+            sha, state, held = record
+            if held:
+                how = "runs an older version" if state == "success" else f"was to go back, which is {state}"
+                return Result("drift", f"{ctx.namespace} {how}, {sha[:7]}, and is held there", fixable=False,
+                              fix=f"once {branch} is mended: gh workflow run {workflow} -R {ctx.slug} -f end_hold=true")
             if state == "in_progress":
                 return Result("unknown", f"the deploy of {sha[:7]} has not ended, or its end was not recorded",
                               fix=f"gh run list -R {ctx.slug} --workflow {workflow}")

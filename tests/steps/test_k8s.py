@@ -115,10 +115,10 @@ def build_job(workflow):
 @then("its deploy job runs once per unit, in the environment the caller names, one run at a time per unit")
 def deploy_job(workflow):
     job = workflow["data"]["jobs"]["deploy"]
-    assert job["needs"] == ["ready", "build"]
+    assert job["needs"] == ["back", "ready", "build"]
     assert job["environment"] == "${{ inputs.environment }}"
-    assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.build.outputs.deploys) }}"
-    assert job["concurrency"] == {"group": "deploy-${{ matrix.unit }}", "cancel-in-progress": False}
+    assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.back.outputs.deploys || needs.build.outputs.deploys) }}"
+    assert job["concurrency"] == {"group": "deploy-${{ matrix.unit }}", "cancel-in-progress": False, "queue": "max"}
     assert job["permissions"] == {"contents": "read", "deployments": "write"}
 
 
@@ -149,14 +149,15 @@ def deploys(workflow):
 
 
 READY = "${{ needs.ready.outputs.sha }}"
+DEPLOYED = "${{ needs.back.outputs.sha || needs.ready.outputs.sha }}"
 
 
 @then("its ready job runs for a workflow_run only when that run passed on a push to the default branch")
 def ready_if(workflow):
     condition = " ".join(workflow["data"]["jobs"]["ready"]["if"].split())
-    assert condition == ("github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success'"
+    assert condition == ("inputs.commit == '' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success'"
                          " && github.event.workflow_run.event == 'push'"
-                         " && github.event.workflow_run.head_branch == github.event.repository.default_branch)")
+                         " && github.event.workflow_run.head_branch == github.event.repository.default_branch))")
 
 
 @then("its build and deploy jobs need ready, and check out, tag and deploy the commit ready gives")
@@ -165,7 +166,7 @@ def ready_sha(workflow):
     assert jobs["build"]["needs"] == "ready" and "ready" in jobs["deploy"]["needs"]
     for job in ("build", "deploy"):
         checkout = step(workflow, job, "actions/checkout@")
-        assert checkout["with"]["ref"] == READY, job
+        assert checkout["with"]["ref"] == (READY if job == "build" else DEPLOYED), job
     build = step(workflow, "build", "Sustenaut/pubhost/actions/docker-build@")
     assert build["with"]["tags"] == "${{ inputs.image }}:" + READY
     for name in ("Check the image", "Push the image"):
@@ -173,7 +174,7 @@ def ready_sha(workflow):
         assert s["env"]["IMAGE"] == "${{ inputs.image }}:" + READY, name
     for name in ("Set the image", "Render the manifests", "Is it deployed?"):
         s = next(s for s in steps(workflow, "deploy") if s.get("name") == name)
-        assert s["env"]["SHA"] == READY, name
+        assert s["env"]["SHA"] == DEPLOYED, name
     text = (WORKFLOW / "k8s-deploy.yml").read_text()
     assert "GITHUB_SHA" not in text and text.count("github.sha") == 1  # ready's, outside a workflow_run
 
@@ -181,7 +182,7 @@ def ready_sha(workflow):
 @then("its ready job may read the repository's runs, and waits for ci and, where there is one, integrations")
 def ready_reads(workflow):
     data = workflow["data"]
-    assert data["jobs"]["ready"]["permissions"] == {"actions": "read", "contents": "read"}
+    assert data["jobs"]["ready"]["permissions"] == {"actions": "read", "contents": "read", "deployments": "read"}
     inputs = data[True]["workflow_call"]["inputs"]  # YAML 1.1 reads "on" as true
     assert inputs["require"]["default"] == "ci ?integrations"
     assert inputs["wait"]["default"] == 30
@@ -209,6 +210,9 @@ if args[:2] == ["-X", "POST"]:
     if "--input" in args:
         print(7)
     sys.exit()
+if args[0] == "-H":
+    print(json.dumps(state["pubrules"]))
+    sys.exit()
 endpoint, jq = args[0], args[args.index("--jq") + 1]
 if endpoint.endswith("/actions/workflows"):
     answer = {{"workflows": [{{"name": n}} for n in state["workflows"]]}}
@@ -217,6 +221,18 @@ elif "/actions/runs?" in endpoint:
     n = int(open(count).read()) if os.path.exists(count) else 0
     open(count, "w").write(str(n + 1))
     answer = {{"workflow_runs": state["runs"][min(n, len(state["runs"]) - 1)]}}
+elif "/compare/" in endpoint:
+    answer = {{"status": state["compare"].get(endpoint.rsplit("/", 1)[1], "ahead")}}
+elif endpoint.endswith("/statuses?per_page=100"):
+    answer = [{{"id": 1, "state": "in_progress"}}, {{"id": 2, "state": state["records"][int(endpoint.split("/")[-2]) - 1]["state"]}}]
+elif "/deployments?" in endpoint:
+    if state["unreadable"]:
+        sys.exit("HTTP 502")
+    query = dict(p.split("=") for p in endpoint.partition("?")[2].split("&"))
+    answer = [r for r in state["records"] if query.get("task") in (None, r["task"])
+              and query.get("sha") in (None, r["payload"]["commit"])]
+elif "/deployments/" in endpoint:
+    answer = state["records"][int(endpoint.rsplit("/", 1)[1]) - 1]
 elif "/branches/" in endpoint:
     answer = {{"commit": {{"sha": state["head"]}}}}
 else:
@@ -232,7 +248,8 @@ def gh(tmp_path):
     bin_dir.mkdir()
     (bin_dir / "gh").write_text(FAKE_GH)
     (bin_dir / "gh").chmod(0o755)
-    return {"workflows": [], "runs": [], "head": SHA, "refuses": 0, "bin": bin_dir}
+    return {"workflows": [], "runs": [], "head": SHA, "refuses": 0, "records": [], "compare": {},
+            "pubrules": {"deploy": {}}, "unreadable": False, "bin": bin_dir}
 
 
 def runs(text):
@@ -323,11 +340,13 @@ def gives_none(tmp_path):
     assert output(tmp_path) == "", output(tmp_path)
 
 
-@when(parsers.parse('the deploy gate runs for a "{event}"'), target_fixture="result")
-def gate_runs(ctx, tmp_path, monkeypatch, gh, event):
+@when(parsers.re(r'the deploy gate runs for a "(?P<event>[^"]+)"(?:, (?:asking nothing|going back as (?P<back>\d+)|'
+                 r'ending holds up to (?P<ends>\d+)))?$'), target_fixture="result")
+def gate_runs(ctx, tmp_path, monkeypatch, gh, event, back, ends):
+    back, ends = back or "", ends or ""
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Is it deployed?"),
                {"SERVER": "server.example", "UNIT": "example", "GATE": "", "GATE_VALUE": "",
-                "EVENT": event, "BRANCH": "main", "SHA": SHA})
+                "EVENT": event, "BRANCH": "main", "SHA": SHA, "RECORD": "main", "BACK": back, "ENDS": ends})
 
 
 @then("the gate deploys")
@@ -373,7 +392,7 @@ def by_digest(workflow):
     assert workflow["data"]["jobs"]["build"]["outputs"]["digest"] == "${{ steps.push.outputs.digest }}"
     named = {s.get("name"): s for s in steps(workflow, "deploy")}
     for name in ("Set the image", "Render the manifests"):
-        assert named[name]["env"]["DIGEST"] == "${{ needs.build.outputs.digest }}", name
+        assert named[name]["env"]["DIGEST"] == "${{ matrix.digest || needs.build.outputs.digest }}", name
         assert "${IMAGE}:${SHA}@${DIGEST}" in named[name]["run"], name
 
 
@@ -401,7 +420,7 @@ def recorded(tmp_path, record, task):
 @when(parsers.parse('the recorded deploy ends in "{outcome}"'), target_fixture="result")
 def recorded_ends(ctx, tmp_path, monkeypatch, gh, outcome):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Mark the deployment"),
-                      {"ID": "7", "INTERVAL": "0", "PASSED": str(outcome == "success").lower()})
+                      {"ID": "7", "INTERVAL": "0", "OUTCOME": outcome})
 
 
 def states(tmp_path):
@@ -430,5 +449,90 @@ def records_once(workflow):
 @then("it marks the record however the deploy ends")
 def marks_always(workflow):
     mark = next(s for s in steps(workflow, "deploy") if s.get("name") == "Mark the deployment")
-    assert mark["if"] == "always() && steps.record.outputs.id != ''"
-    assert mark["env"]["PASSED"] == "${{ steps.deploy.outcome == 'success' }}"
+    assert mark["if"] == "always() && (steps.record.outputs.id != '' || matrix.id)"
+    assert mark["env"]["OUTCOME"] == "${{ steps.deploy.outcome }}"
+
+
+def add_record(gh, unit, **given):
+    gh["records"].append({"id": len(gh["records"]) + 1, "task": f"deploy:{unit}", "state": "success", **given})
+
+
+@given(parsers.parse('the commit was deployed to "{unit}" with the digest "{digest}", which ended in "{state}"'))
+def was_deployed(gh, unit, digest, state):
+    add_record(gh, unit, state=state, payload={"unit": unit, "commit": SHA, "digest": spelled(digest)})
+    (gh["bin"] / "docker").write_text("#!/bin/sh\ncase $1 in login) cat >/dev/null;; esac\n")
+    (gh["bin"] / "docker").chmod(0o755)
+
+
+@given("nothing else")
+def nothing_else():
+    """The examples' row that changes nothing."""
+
+
+@given("the commit is on another branch")
+def elsewhere(gh):
+    gh["compare"][f"{SHA}...main"] = "diverged"
+
+
+@given(parsers.parse('nobody goes back that far: "{why}"'))
+def limit(gh, why):
+    gh["pubrules"]["deploy"]["go_back"] = {"after": HEAD, "why": why}
+    gh["compare"][f"{HEAD}...{SHA}"] = "behind"
+
+
+@given("the registry no longer has it")
+def gone(gh):
+    (gh["bin"] / "docker").write_text("#!/bin/sh\ncase $1 in login) cat >/dev/null;; *) exit 1;; esac\n")
+
+
+@when(parsers.parse('the units "{units}" go back to the commit'), target_fixture="result")
+def go_back(ctx, tmp_path, monkeypatch, gh, units):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("back", "Find the images, and hold the units"),
+                      {"ACTOR": "someone", "BRANCH": "main", "SHA": SHA, "END_HOLD": "false", "SERVER": "server.example",
+                       "IMAGE": "ghcr.io/example/app", "DEPLOYS": units.replace("; ", "\n") + "\n", "RECORD": "main", "VARS": "{}"})
+
+
+@then(parsers.parse('GitHub was given a hold of "{unit}" at the commit, with the digest "{digest}"'))
+def given_hold(tmp_path, unit, digest):
+    [[path, given]] = posts(tmp_path)
+    assert path == "repos/example/service/deployments" and given["ref"] == SHA
+    assert (given["environment"], given["task"]) == ("main", f"deploy:{unit}")
+    assert given["payload"] == {"unit": unit, "commit": SHA, "digest": spelled(digest), "hold": True}
+
+
+@then("GitHub was given nothing")
+def given_nothing(tmp_path):
+    assert not (tmp_path / "gh.json.posts").exists() and output(tmp_path) == ""
+
+
+@then(parsers.parse('the units to deploy are "{unit} with {digest} as {id_:d}"'))
+def to_deploy(tmp_path, unit, digest, id_):
+    given = dict(line.split("=", 1) for line in output(tmp_path).splitlines())
+    assert given["sha"] == SHA
+    assert json.loads(given["deploys"]) == [{"dir": "k8s", "unit": unit, "gate": "", "digest": spelled(digest), "id": id_}]
+
+
+@given(parsers.re(r'the newest record of "(?P<unit>[^"]+)" is (?P<n>\d+), which (?P<no>does not hold|holds) it$'))
+def newest_record(gh, unit, n, no):
+    while len(gh["records"]) < int(n) - 1:
+        add_record(gh, unit, payload={"commit": HEAD, "hold": True})
+    add_record(gh, unit, payload={"commit": HEAD, **({"hold": True} if no == "holds" else {})})
+
+
+@given("GitHub refuses to say what is on record")
+def unreadable(gh):
+    gh["unreadable"] = True
+
+
+@then("a run with a commit skips ready and build, and deploys what back found")
+def skips(workflow):
+    jobs = workflow["data"]["jobs"]
+    assert jobs["back"]["if"] == "inputs.commit != ''" and jobs["ready"]["if"].startswith("inputs.commit == ''")
+    assert jobs["build"]["needs"] == "ready" and "if" not in jobs["build"]
+    assert jobs["deploy"]["if"] == ("${{ !cancelled() && (needs.back.result == 'success' "
+                                    "|| needs.build.result == 'success') }}")
+
+
+@then("no waiting run of a unit takes another's place")
+def keeps_turn(workflow):
+    assert workflow["data"]["jobs"]["deploy"]["concurrency"]["queue"] == "max"

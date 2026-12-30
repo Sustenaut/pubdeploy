@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "k8s-deploy.yml goes back to a commit that ran before (`commit`), from the image that is kept, and holds the units there until `end-hold`; the deploy block's `go_back` says how far back it may go"
+}

@@ -678,10 +678,11 @@ def run_ended(world, conclusion):
 
 
 @given(parsers.re(r'the unit "(?P<unit>[^"]+)" has a deploy of "(?P<sha>[^"]+)" on record, which '
-                  r'(?:ended in "(?P<state>[^"]+)"|has not ended)$'))
-def on_record(world, unit, sha, state):
+                  r'(?:ended in "(?P<state>[^"]+)"|has not ended)(?P<held>, and holds it there)?$'))
+def on_record(world, unit, sha, state, held):
     world.github.setdefault("records", []).append(
-        (f"deploy:{unit}", world.github["head"] if world.github["head"].startswith(sha) else sha + "0" * 33, state))
+        (f"deploy:{unit}", world.github["head"] if world.github["head"].startswith(sha) else sha + "0" * 33,
+         state, bool(held)))
 
 
 @given("the deploy workflow never ran")

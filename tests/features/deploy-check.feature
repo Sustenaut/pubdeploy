@@ -206,6 +206,13 @@ Feature: pubrules deploy check walks every need, and changes nothing
     Then "deploy.rollout:example" is drift
     And it prints "the last deploy, of 0ld0ld0, ended in failure: what example runs is not known"
 
+  Scenario: A unit that went back is held, and no heal deploys main over it
+    Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "success", and holds it there
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is drift
+    And it prints "example runs an older version, 0ld0ld0, and is held there"
+    And it prints "-f end_hold=true"
+
   Scenario: A deploy whose end is not recorded is unknown
     Given the unit "example" has a deploy of "abc1234" on record, which has not ended
     When I run pubdeploy "check"

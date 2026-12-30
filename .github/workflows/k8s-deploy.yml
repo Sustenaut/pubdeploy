@@ -49,6 +49,26 @@
 # before it waits, and takes nothing back; the newest success is then only the last
 # version known to work.
 #
+# With `commit`, it goes back: it deploys that commit again from the image that is kept,
+# with that commit's overlays and today's variables. Nothing is built and no checks are
+# waited for. It takes only a commit of the default branch that every unit of `deploys`
+# has run before, by the records, and none from before the deploy block's `go_back`.
+# From then on the units are held: a run without `commit` (a merge's, or one started by
+# hand or by a program) deploys nothing, until one with `end-hold` deploys again. The
+# hold is `hold` in the record's payload, and it is written before the run waits for its
+# turn, so a merge that is ahead of it in the queue stops too. A rollback that fails
+# leaves its hold. What the caller passes on:
+#
+#   on:
+#     workflow_dispatch:
+#       inputs:
+#         commit: { description: Go back to this commit, type: string, default: '' }
+#         end_hold: { description: Deploy main again after going back, type: boolean, default: false }
+#   ...
+#       with:
+#         commit: ${{ inputs.commit || '' }}
+#         end-hold: ${{ inputs.end_hold || false }}
+#
 # A unit deploys one run at a time (concurrency deploy-<unit>), so a caller sets no
 # concurrency group of its own named that way.
 name: k8s-deploy
@@ -92,6 +112,14 @@ on:
         description: The minutes the ready job waits for those workflows to finish.
         type: number
         default: 30
+      commit:
+        description: Go back to this commit, of the default branch, whose image is kept. Holds the units until a run with end-hold. Empty for a deploy of what was merged.
+        type: string
+        default: ''
+      end-hold:
+        description: Deploy although the units are held after going back, and end that.
+        type: boolean
+        default: false
     secrets:
       SUSTENAUT_DEPLOY_SSH_KEY:
         required: false
@@ -104,21 +132,111 @@ permissions:
   contents: read
 
 jobs:
+  # Going back: what was deployed of that commit, and the hold, before the run waits for
+  # its turn. Each unit's own digest, as it may have been built more than once.
+  back:
+    if: inputs.commit != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+      packages: read
+    outputs:
+      sha: ${{ steps.hold.outputs.sha }}
+      deploys: ${{ steps.hold.outputs.deploys }}
+    steps:
+      - name: Find the images, and hold the units
+        id: hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ inputs.commit }}
+          END_HOLD: ${{ inputs.end-hold }}
+          IMAGE: ${{ inputs.image }}
+          DEPLOYS: ${{ inputs.deploys }}
+          RECORD: ${{ inputs.record }}
+          SERVER: ${{ vars.SUSTENAUT_SERVER }}
+          VARS: ${{ toJSON(vars) }}
+        run: |
+          set -o pipefail  # GitHub's shell leaves it off
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "commit: '$SHA' is not a commit's 40 characters"
+          [[ "$END_HOLD" != true ]] || fail "commit and end-hold are two different deploys: give one"
+          [[ "${RECORD,,}" != live ]] || fail "record: live holds released versions, which k8s-deploy-release.yml records"
+          [[ -n "$SERVER" ]] || fail "SUSTENAUT_SERVER is not set: nothing is deployed"
+          # $2 is $1, or comes after it.
+          since() { [[ "$(gh api "repos/$REPO/compare/$1...$2" --jq .status)" =~ ^(ahead|identical)$ ]]; }
+          since "$SHA" "$BRANCH" || fail "$SHA is not a commit of $BRANCH"
+          limit=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/pubrules.json?ref=$BRANCH" |
+            jq -c '.deploy.go_back // empty')
+          if [[ -n "$limit" ]]; then
+            after=$(jq -er .after <<<"$limit") why=$(jq -er .why <<<"$limit")
+            since "$after" "$SHA" || fail "nobody goes back to before $after: $why"
+          fi
+
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          deploys='[]'
+          while read -r dir unit gate; do
+            [[ -n "$dir" ]] || continue
+            [[ "$unit" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || fail "deploys: '$unit' is not a unit name"
+            [[ -z "$gate" || "$(jq -r --arg name "$gate" '.[$name] // ""' <<<"$VARS")" == on ]] ||
+              fail "$gate is not on: $unit is not deployed"
+            digest=
+            for id in $(gh api "repos/$REPO/deployments?sha=$SHA&environment=$RECORD&task=deploy:$unit&per_page=100" --jq 'sort_by(-.id)[].id'); do
+              state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=100" --jq 'max_by(.id).state // ""')
+              [[ "$state" == success ]] || continue
+              digest=$(gh api "repos/$REPO/deployments/$id" --jq '.payload.digest // ""')
+              break
+            done
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "$unit has no deploy of $SHA on record that worked"
+            docker manifest inspect "$IMAGE@$digest" >/dev/null || fail "the image $unit ran of $SHA is not kept: $IMAGE@$digest"
+            deploys=$(jq -c --arg dir "$dir" --arg unit "$unit" --arg gate "$gate" --arg digest "$digest" \
+              '. + [{dir: $dir, unit: $unit, gate: $gate, digest: $digest}]' <<<"$deploys")
+          done <<<"$DEPLOYS"
+          [[ "$deploys" != '[]' ]] || fail "deploys: no units"
+
+          held='[]'
+          while read -r one; do
+            id=$(jq --arg sha "$SHA" --arg env "$RECORD" \
+              '{ref: $sha, environment: $env, task: ("deploy:" + .unit), auto_merge: false, required_contexts: [],
+                payload: {unit, commit: $sha, digest, hold: true}, description: ("back to " + $sha[:7] + ", " + .unit)}' <<<"$one" |
+              gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+            echo "$(jq -r .unit <<<"$one") is held from now on, by deployment $id."
+            held=$(jq -c --argjson id "$id" --argjson one "$one" '. + [$one + {id: $id}]' <<<"$held")
+          done < <(jq -c '.[]' <<<"$deploys")
+          { echo "sha=$SHA"; echo "deploys=$held"; } >> "$GITHUB_OUTPUT"
+
   # The commit to deploy, once every workflow require names has passed on it. A
   # workflow_run that did not pass, or ran for a pull request, the merge queue or
   # another branch, skips it, and every job after it.
   ready:
     if: >-
-      github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success'
+      inputs.commit == '' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
-      && github.event.workflow_run.head_branch == github.event.repository.default_branch)
+      && github.event.workflow_run.head_branch == github.event.repository.default_branch))
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: read
+      deployments: read
     outputs:
       sha: ${{ steps.passed.outputs.sha }}
+      ends: ${{ steps.ends.outputs.through }}
     steps:
+      # A hold made after this run was asked for is a newer word than its end-hold.
+      - name: Which holds it ends
+        id: ends
+        if: inputs.end-hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RECORD: ${{ inputs.record }}
+        run: |
+          through=$(gh api "repos/$REPO/deployments?environment=$RECORD&per_page=100" --jq 'map(.id) | max // 0')
+          echo "through=$through" >> "$GITHUB_OUTPUT"
+
       - name: Wait for the commit's checks
         id: passed
         env:
@@ -242,7 +360,8 @@ jobs:
 
   deploy:
     name: deploy ${{ matrix.unit }}
-    needs: [ready, build]
+    needs: [back, ready, build]
+    if: ${{ !cancelled() && (needs.back.result == 'success' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     permissions:
@@ -251,20 +370,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.build.outputs.deploys) }}
+        include: ${{ fromJSON(needs.back.outputs.deploys || needs.build.outputs.deploys) }}
+    # queue: max, or the next merge's run takes the place of a rollback that waits.
     concurrency:
       group: deploy-${{ matrix.unit }}
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: '${{ needs.ready.outputs.sha }}', persist-credentials: false }
+        with: { ref: '${{ needs.back.outputs.sha || needs.ready.outputs.sha }}', persist-credentials: false }
 
       - name: Set the image
         working-directory: ${{ matrix.dir }}
         env:
           IMAGE: ${{ inputs.image }}
-          SHA: ${{ needs.ready.outputs.sha }}
-          DIGEST: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.back.outputs.sha || needs.ready.outputs.sha }}
+          DIGEST: ${{ matrix.digest || needs.build.outputs.digest }}
         run: kustomize edit set image "${IMAGE}=${IMAGE}:${SHA}@${DIGEST}"
 
       - name: Prepare the overlay
@@ -278,16 +399,18 @@ jobs:
         working-directory: ${{ matrix.dir }}
         env:
           IMAGE: ${{ inputs.image }}
-          SHA: ${{ needs.ready.outputs.sha }}
-          DIGEST: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.back.outputs.sha || needs.ready.outputs.sha }}
+          DIGEST: ${{ matrix.digest || needs.build.outputs.digest }}
           OUT: ${{ runner.temp }}/${{ matrix.unit }}.yaml
         run: |
           kustomize build . > "$OUT"
           grep -q "${IMAGE}:${SHA}@${DIGEST}" "$OUT" || { echo "::error::$OUT does not use ${IMAGE}:${SHA}@${DIGEST}"; exit 1; }
 
-      # Inside the unit's concurrency group: a commit the default branch has moved
-      # on from is not deployed over a newer one, whose own run deploys it. A
-      # deploy by hand deploys the commit it is given.
+      # Inside the unit's concurrency group: a held unit gets nothing but the rollback
+      # that holds it, or the run that ends the hold, and a hold that can't be read
+      # stops the run. A commit the default branch has moved on from is not deployed
+      # over a newer one, whose own run deploys it. A deploy by hand deploys the
+      # commit it is given.
       - name: Is it deployed?
         id: gate
         env:
@@ -299,8 +422,15 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           BRANCH: ${{ github.event.repository.default_branch }}
-          SHA: ${{ needs.ready.outputs.sha }}
+          SHA: ${{ needs.back.outputs.sha || needs.ready.outputs.sha }}
+          RECORD: ${{ inputs.record }}
+          BACK: ${{ matrix.id }}
+          ENDS: ${{ needs.ready.outputs.ends }}
         run: |
+          newest=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" \
+            --jq 'max_by(.id) // {} | "\(.id // 0) \(.payload.hold? == true) \(.payload.commit? // "")"')
+          read -r id held commit <<<"$newest"
+          [[ "$id" =~ ^[0-9]+$ && "$held" =~ ^(true|false)$ ]] || { echo "::error::whether $UNIT is held could not be read"; exit 1; }
           head=$SHA
           if [[ "$EVENT" != workflow_dispatch ]]; then
             head=$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha)
@@ -309,6 +439,10 @@ jobs:
             echo "::notice::SUSTENAUT_SERVER is not set: nothing is deployed"
           elif [[ -n "$GATE" && "$GATE_VALUE" != on ]]; then
             echo "::notice::$GATE is not on: $UNIT is not deployed"
+          elif [[ -n "$BACK" && "$id" != "$BACK" ]]; then
+            echo "::notice::a newer deploy of $UNIT was asked for since: it does not go back to $SHA"
+          elif [[ -z "$BACK" && "$held" == true ]] && (( id > ${ENDS:-0} )); then
+            echo "::warning::$UNIT went back to $commit and is held there: $SHA is not deployed. Run this workflow with end_hold to deploy again"
           elif [[ "$head" != "$SHA" ]]; then
             echo "::notice::$BRANCH has moved on from $SHA to $head, which its own run deploys: $UNIT is not deployed"
           else
@@ -323,10 +457,12 @@ jobs:
           REPO: ${{ github.repository }}
           RECORD: ${{ inputs.record }}
           UNIT: ${{ matrix.unit }}
-          SHA: ${{ needs.ready.outputs.sha }}
-          DIGEST: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.back.outputs.sha || needs.ready.outputs.sha }}
+          DIGEST: ${{ matrix.digest || needs.build.outputs.digest }}
+          BACK: ${{ matrix.id }}
         run: |
-          id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$DIGEST" \
+          id=$BACK
+          [[ -n "$id" ]] || id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$DIGEST" \
             '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
               payload: {unit: $unit, commit: $sha, digest: $digest}, description: ($sha[:7] + " to " + $unit)}' |
             gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
@@ -350,15 +486,15 @@ jobs:
       # auto_inactive off: a success would mark the environment's earlier deployments
       # inactive, another unit's too, and what ran before could not be told.
       - name: Mark the deployment
-        if: always() && steps.record.outputs.id != ''
+        if: always() && (steps.record.outputs.id != '' || matrix.id)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ID: ${{ steps.record.outputs.id }}
-          PASSED: ${{ steps.deploy.outcome == 'success' }}
+          ID: ${{ steps.record.outputs.id || matrix.id }}
+          OUTCOME: ${{ steps.deploy.outcome }}
         run: |
-          state=failure
-          [[ "$PASSED" == true ]] && state=success
+          # Skipped: a rollback that never reached the server.
+          case "$OUTCOME" in success) state=success ;; skipped | '') state=inactive ;; *) state=failure ;; esac
           for try in 1 2 3 4; do
             if gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" -F auto_inactive=false >/dev/null; then
               echo "Deployment $ID: $state."

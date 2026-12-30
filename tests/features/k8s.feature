@@ -118,6 +118,7 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
       | success   | success |
       | failure   | failure |
       | cancelled | failure |
+      | skipped   | inactive |
 
   Scenario: GitHub that refuses the record's end is asked again
     Given GitHub refuses the next 2 writes
@@ -145,3 +146,61 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When I parse the workflow "k8s-deploy.yml"
     Then its deploy job records after the gate and before the deploy, and only when the gate deploys
     And it marks the record however the deploy ends
+
+  Scenario: Going back takes the image that ran, and holds the unit before its turn comes
+    Given the commit was deployed to "example" with the digest "sha256:{b}", which ended in "failure"
+    And the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    When the units "k8s example" go back to the commit
+    Then it succeeds
+    And it prints "example is held from now on, by deployment 7"
+    And GitHub was given a hold of "example" at the commit, with the digest "sha256:{a}"
+    And the units to deploy are "example with sha256:{a} as 7"
+
+  Scenario Outline: Going back is refused, and holds nothing: <why>
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "<ended>"
+    And <given>
+    When the units "<units>" go back to the commit
+    Then it fails
+    And it prints "<said>"
+    And GitHub was given nothing
+
+    Examples:
+      | why                       | ended   | units                         | given                                        | said                                              |
+      | it never worked there     | failure | k8s example                   | nothing else                                 | example has no deploy of                          |
+      | one unit never ran it     | success | k8s example; k8s-two two      | nothing else                                 | two has no deploy of                              |
+      | it isn't on main          | success | k8s example                   | the commit is on another branch              | is not a commit of main                           |
+      | it is from before the end | success | k8s example                   | nobody goes back that far: "the data moved"  | the data moved                                    |
+      | its image is gone         | success | k8s example                   | the registry no longer has it                | is not kept                                       |
+      | the unit is off           | success | k8s example DEPLOY_EXAMPLE    | nothing else                                 | DEPLOY_EXAMPLE is not on                          |
+
+  Scenario Outline: A held unit gets nothing until the hold is ended: <who>
+    Given the newest record of "example" is 7, which holds it
+    When the deploy gate runs for a "<event>", <asking>
+    Then it succeeds
+    And the gate <does>
+
+    Examples:
+      | who                           | event             | asking                 | does            |
+      | a merge                       | workflow_run      | asking nothing         | does not deploy |
+      | a program, or a person's rerun | workflow_dispatch | asking nothing         | does not deploy |
+      | the rollback itself           | workflow_dispatch | going back as 7        | deploys         |
+      | a rollback before the newest  | workflow_dispatch | going back as 5        | does not deploy |
+      | the end of the hold           | workflow_dispatch | ending holds up to 7   | deploys         |
+      | an end asked for before it    | workflow_dispatch | ending holds up to 6   | does not deploy |
+
+  Scenario: A deploy after the hold ended goes on as before
+    Given the newest record of "example" is 8, which does not hold it
+    When the deploy gate runs for a "workflow_run", asking nothing
+    Then it succeeds
+    And the gate deploys
+
+  Scenario: A hold that can't be read stops the deploy
+    Given GitHub refuses to say what is on record
+    When the deploy gate runs for a "workflow_run", asking nothing
+    Then it fails
+    And the gate does not deploy
+
+  Scenario: Going back builds nothing and waits for no checks, and a waiting rollback keeps its turn
+    When I parse the workflow "k8s-deploy.yml"
+    Then a run with a commit skips ready and build, and deploys what back found
+    And no waiting run of a unit takes another's place
