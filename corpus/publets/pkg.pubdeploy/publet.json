@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.22.0 is released as v0.22.0 from commit 416626c0cd9d078388aa653587932f646d35ccfc.",
+      "content": "pubdeploy 0.22.1 is released as v0.22.1 from commit e6e9c34aae50548a4b90af6096d5ca8892cd3f21.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.22.0",
+            "0.22.1",
             "pubdeploy --version",
-            "pubdeploy 0.22.0",
-            "v0.22.0",
-            "416626c0cd9d078388aa653587932f646d35ccfc"
+            "pubdeploy 0.22.1",
+            "v0.22.1",
+            "e6e9c34aae50548a4b90af6096d5ca8892cd3f21"
           ]
         ]
       },
-      "scope": "the published release v0.22.0 of pubdeploy",
+      "scope": "the published release v0.22.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "416626c0cd9d078388aa653587932f646d35ccfc"
+          "revision": "e6e9c34aae50548a4b90af6096d5ca8892cd3f21"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.22.0 was released on 2026-12-30 from commit 416626c0cd9d078388aa653587932f646d35ccfc with these changes.",
+      "content": "pubdeploy 0.22.1 was released on 2026-12-31 from commit e6e9c34aae50548a4b90af6096d5ca8892cd3f21 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,33 @@
         ],
         "rows": [
           [
-            "changed",
-            "pubdeploy takes pubbase 0.3 too (`pubbase>=0.2,<0.4`; its tests run on 0.3.0), so a project can install it beside pubdep 0.4.1, which needs pubbase 0.3. Nothing pubdeploy uses of pubbase changed in 0.3"
+            "added",
+            "k8s-deploy.yml gives a caller's `render` the program `$HELD`: `\"$HELD\" stops` ends 0 once a hold keeps this run from deploying. A render that waits, as the convergence engine's does for a release wave, can end then, so a rollback behind it gets its turn"
+          ],
+          [
+            "added",
+            "`pubdeploy.jobs` declares `go-back` and `deploy-main` for a service whose deploy workflow passes `commit` and `end_hold` on to k8s-deploy.yml, for a pubrules that knows the inputs `ran` and `yes`. `pubdeploy.records` reads a unit's deployment records: its deploys, and the hold that stands. deploy.rollout uses it"
+          ],
+          [
+            "internal",
+            "Move to the latest pub* releases"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.22.0 of pubdeploy",
+      "scope": "the published release v0.22.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "416626c0cd9d078388aa653587932f646d35ccfc"
+          "revision": "e6e9c34aae50548a4b90af6096d5ca8892cd3f21"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubdeploy 0.22.0 passed these security checks before release on 2026-12-30.",
+      "content": "pubdeploy 0.22.1 passed these security checks before release on 2026-12-31.",
       "data": {
         "columns": [
           {
@@ -107,44 +115,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52719849619"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52918819943"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "3bf944d0fe3f0c53154da319783b7fa5da0e650e4760e963b95ab3282d2874e2"
+            "2daedd6b3a0df49d5295642ee76424cee4db6180323b9baebe8be8a5b5e29bd6"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "416626c0cd9d078388aa653587932f646d35ccfc"
+            "e6e9c34aae50548a4b90af6096d5ca8892cd3f21"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "416626c0cd9d078388aa653587932f646d35ccfc"
+            "e6e9c34aae50548a4b90af6096d5ca8892cd3f21"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.22.0 of pubdeploy",
+      "scope": "the published release v0.22.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "416626c0cd9d078388aa653587932f646d35ccfc"
+          "revision": "e6e9c34aae50548a4b90af6096d5ca8892cd3f21"
         }
       ]
     }
   },
-  "created": "2026-12-30T00:00:00Z",
+  "created": "2026-12-31T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
