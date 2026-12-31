@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "k8s-deploy.yml writes the workflow run and its attempt into each deployment record, and records.Deploy has them as run and attempt, so a reader can tell how long a deploy took from its run's start"
+}

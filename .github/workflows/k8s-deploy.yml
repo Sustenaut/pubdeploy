@@ -42,8 +42,8 @@
 # is built and pushed, and nothing is deployed.
 #
 # Each deploy is recorded as a GitHub deployment of its commit, in the environment
-# `record` names, with the task deploy:<unit> and the commit and the image's digest
-# in its payload. While a unit's newest record is a success, it says what the unit
+# `record` names, with the task deploy:<unit> and the commit, the image's digest, and
+# the run and its attempt in its payload. While a unit's newest record is a success, it says what the unit
 # runs, which a run's commit does not: a run can end well and deploy nothing. After
 # any other end nobody knows what it runs, since the server applies the manifests
 # before it waits, and takes nothing back; the newest success is then only the last
@@ -205,8 +205,9 @@ jobs:
           held='[]'
           while read -r one; do
             id=$(jq --arg sha "$SHA" --arg env "$RECORD" \
+              --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
               '{ref: $sha, environment: $env, task: ("deploy:" + .unit), auto_merge: false, required_contexts: [],
-                payload: {unit, commit: $sha, digest, hold: true}, description: ("back to " + $sha[:7] + ", " + .unit)}' <<<"$one" |
+                payload: {unit, commit: $sha, digest, run: $run, attempt: $attempt, hold: true}, description: ("back to " + $sha[:7] + ", " + .unit)}' <<<"$one" |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
             echo "$(jq -r .unit <<<"$one") is held from now on, by deployment $id."
             held=$(jq -c --argjson id "$id" --argjson one "$one" '. + [$one + {id: $id}]' <<<"$held")
@@ -505,9 +506,10 @@ jobs:
           id=$BACK
           if [[ -z "$BACK" || "$AGAIN" == true ]]; then
             id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$DIGEST" \
+              --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
               --argjson back "${BACK:-null}" --argjson ends "${ENDS:-null}" \
               '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
-                payload: ({unit: $unit, commit: $sha, digest: $digest}
+                payload: ({unit: $unit, commit: $sha, digest: $digest, run: $run, attempt: $attempt}
                   + if $back then {hold: true, asked: $back} else {} end + if $ends then {ends: $ends} else {} end),
                 description: ($sha[:7] + " to " + $unit)}' |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
