@@ -692,7 +692,9 @@ back by dispatching an older one. `k8s-deploy-release.yml` refuses a version
 without its tag, builds from the tag's commit (overlays and Dockerfile, never
 main's head) with the package installed from PyPI by its sha256 (the build
 arguments `PACKAGE` and `PACKAGE_SHA256`; where the GitHub release carries the
-same wheel, its digest must match), tags the image `v<version>`, and records
+same wheel, its digest must match), tags the image `v<version>` (an image the
+registry already keeps under that tag is deployed as it is, so going back to a
+version that ran before builds nothing), and records
 each unit's deploy as a GitHub deployment in the environment `live` (task
 `deploy:<unit>`, the version in its payload), so the latest successful one is
 the version a unit runs. A failed deploy or `smoke` check marks it failed and
