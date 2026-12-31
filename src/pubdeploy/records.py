@@ -20,6 +20,8 @@ class Deploy(NamedTuple):
     at: str  # when it was recorded, as GitHub writes a time
     asked: int  # the hold it is, or holds again; 0 for one that holds nothing
     ends: int  # it ended every hold up to this one; 0 for one that ended none
+    run: int = 0  # the workflow run that recorded it, and which attempt of it; 0 where the record is older than that
+    attempt: int = 0
 
 
 class Records(NamedTuple):
@@ -44,7 +46,7 @@ def _deploy(found: dict[str, Any]) -> Deploy:
     holds = payload.get("hold") is True
     return Deploy(int(found["id"]), str(payload["commit"]), str(payload.get("digest") or ""),
                   str(found.get("created_at") or ""), int(payload.get("asked") or found["id"]) if holds else 0,
-                  int(payload.get("ends") or 0))
+                  int(payload.get("ends") or 0), int(payload.get("run") or 0), int(payload.get("attempt") or 0))
 
 
 def ended(statuses: Iterable[dict[str, Any]] | None) -> str:

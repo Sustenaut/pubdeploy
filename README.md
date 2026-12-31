@@ -107,7 +107,8 @@ jobs:
 - It deploys the image by the digest the push gave, beside the commit's tag, which
   can be pushed again. Each deploy is recorded as a GitHub deployment of the
   commit: the environment `record` names (`main`), the task `deploy:<unit>`, and
-  `unit`, `commit` and `digest` in its payload. While a unit's newest
+  `unit`, `commit`, `digest`, `run` and `attempt` in its payload. The last two are the
+  workflow run that recorded it, from whose start a deploy's time counts. While a unit's newest
   record is a success, it says what the unit runs. A run's commit doesn't say that:
   a run can end well and deploy nothing. After any other end nobody knows what it
   runs, since the server applies the manifests before it waits, and takes nothing

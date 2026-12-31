@@ -16,6 +16,8 @@ import yaml
 from pubtest.steps.programs import run_command
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from pubdeploy import records
+
 scenarios("k8s.feature")
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -300,6 +302,7 @@ def run_script(ctx, tmp_path, monkeypatch, gh, text, env):
     path.write_text(text)
     for name, value in {"PATH": f"{gh['bin']}:/usr/bin:/bin", "FAKE_GH": str(state),
                         "GITHUB_OUTPUT": str(tmp_path / "output"), "GH_TOKEN": "t", "REPO": "example/service",
+                        "GITHUB_RUN_ID": "41", "GITHUB_RUN_ATTEMPT": "2",
                         **env}.items():
         monkeypatch.setenv(name, value)
     return run_command(ctx, f"bash --noprofile --norc -eo pipefail {path}", None)
@@ -394,6 +397,7 @@ def does_not_deploy(tmp_path):
 
 DIGESTS = {"{a}": "a" * 64, "{b}": "b" * 64}
 DIGEST = "sha256:" + "a" * 64
+MADE_BY = {"run": 41, "attempt": 2}  # GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT of run_script
 
 
 def spelled(text):
@@ -447,9 +451,15 @@ def recorded(tmp_path, record, task):
     path, given = posts(tmp_path)[0]
     assert path == "repos/example/service/deployments"
     assert (given["ref"], given["environment"], given["task"]) == (SHA, record, task)
-    assert given["payload"] == {"unit": task.partition(":")[2], "commit": SHA, "digest": DIGEST}
+    assert given["payload"] == {"unit": task.partition(":")[2], "commit": SHA, "digest": DIGEST, **MADE_BY}
     assert given["auto_merge"] is False and given["required_contexts"] == []
     assert output(tmp_path) == "id=7\n"
+
+
+@then(parsers.parse("the record, read back, is of run {run:d}, attempt {attempt:d}"))
+def read_back(tmp_path, run, attempt):
+    [deploy] = records.read([{"id": 7, "payload": posts(tmp_path)[0][1]["payload"]}]).deploys
+    assert (deploy.run, deploy.attempt) == (run, attempt)
 
 
 @when(parsers.parse('the recorded deploy ends in "{outcome}"'), target_fixture="result")
@@ -532,7 +542,7 @@ def given_hold(tmp_path, unit, digest):
     [[path, given]] = posts(tmp_path)
     assert path == "repos/example/service/deployments" and given["ref"] == SHA
     assert (given["environment"], given["task"]) == ("main", f"deploy:{unit}")
-    assert given["payload"] == {"unit": unit, "commit": SHA, "digest": spelled(digest), "hold": True}
+    assert given["payload"] == {"unit": unit, "commit": SHA, "digest": spelled(digest), **MADE_BY, "hold": True}
 
 
 @then("GitHub was given nothing")
@@ -570,7 +580,7 @@ def holds_again(tmp_path):
 
 @then(parsers.parse('GitHub was given a hold of "{unit}" at the commit, asked for as {asked:d}'))
 def hold_again(tmp_path, unit, asked):
-    assert posts(tmp_path)[0][1]["payload"] == {"unit": unit, "commit": SHA, "digest": DIGEST, "hold": True, "asked": asked}
+    assert posts(tmp_path)[0][1]["payload"] == {"unit": unit, "commit": SHA, "digest": DIGEST, **MADE_BY, "hold": True, "asked": asked}
 
 
 @then(parsers.parse("the deployment {id_:d} is inactive"))
@@ -580,7 +590,7 @@ def inactive(tmp_path, id_):
 
 @then(parsers.parse('GitHub was given a record of "{unit}" that ends holds up to {ends:d}'))
 def ends_up_to(tmp_path, unit, ends):
-    assert posts(tmp_path)[0][1]["payload"] == {"unit": unit, "commit": SHA, "digest": DIGEST, "ends": ends}
+    assert posts(tmp_path)[0][1]["payload"] == {"unit": unit, "commit": SHA, "digest": DIGEST, **MADE_BY, "ends": ends}
 
 
 @when(parsers.parse("the holds to end are read, on attempt {n:d}"), target_fixture="result")

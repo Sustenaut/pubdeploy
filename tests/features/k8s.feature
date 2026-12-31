@@ -120,6 +120,7 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When the deploy of the unit "example" is recorded in "main"
     Then it succeeds
     And GitHub was given a deployment of the commit to "main", with the task "deploy:example" and the commit and digest in its payload
+    And the record, read back, is of run 41, attempt 2
     And the deployment's states are "in_progress"
 
   Scenario Outline: The record says how the deploy ended, and leaves the earlier ones as they were
