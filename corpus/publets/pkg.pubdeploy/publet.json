@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.23.0 is released as v0.23.0 from commit 63d7778ae3d402ea139f7a6f31c1b8119fb42f40.",
+      "content": "pubdeploy 0.23.1 is released as v0.23.1 from commit 1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.23.0",
+            "0.23.1",
             "pubdeploy --version",
-            "pubdeploy 0.23.0",
-            "v0.23.0",
-            "63d7778ae3d402ea139f7a6f31c1b8119fb42f40"
+            "pubdeploy 0.23.1",
+            "v0.23.1",
+            "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
           ]
         ]
       },
-      "scope": "the published release v0.23.0 of pubdeploy",
+      "scope": "the published release v0.23.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "63d7778ae3d402ea139f7a6f31c1b8119fb42f40"
+          "revision": "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.23.0 was released on 2026-12-31 from commit 63d7778ae3d402ea139f7a6f31c1b8119fb42f40 with these changes.",
+      "content": "pubdeploy 0.23.1 was released on 2026-12-31 from commit 1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,29 @@
         ],
         "rows": [
           [
-            "changed",
-            "k8s-deploy-release.yml deploys an image the registry already keeps as v<version> as it is, without building it again, so a rollback to a version that ran before is quicker; a registry that can't be read is taken as one without it"
+            "internal",
+            "Move to the latest pub* releases"
+          ],
+          [
+            "added",
+            "k8s-deploy.yml writes the workflow run and its attempt into each deployment record, and records.Deploy has them as run and attempt, so a reader can tell how long a deploy took from its run's start"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.0 of pubdeploy",
+      "scope": "the published release v0.23.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "63d7778ae3d402ea139f7a6f31c1b8119fb42f40"
+          "revision": "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubdeploy 0.23.0 passed these security checks before release on 2026-12-31.",
+      "content": "pubdeploy 0.23.1 passed these security checks before release on 2026-12-31.",
       "data": {
         "columns": [
           {
@@ -107,39 +111,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52929163751"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "a0f672e78a5431f2a95f60e8d25a828e1d6f944e953e27a1bc3b90ac64deeb39"
+            "69a9f2749254545ed234bbe68dcf0fb5c4ddd19ae4ce1a785a2e2d6b8137753c"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "63d7778ae3d402ea139f7a6f31c1b8119fb42f40"
+            "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "63d7778ae3d402ea139f7a6f31c1b8119fb42f40"
+            "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.0 of pubdeploy",
+      "scope": "the published release v0.23.1 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "63d7778ae3d402ea139f7a6f31c1b8119fb42f40"
+          "revision": "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
         }
       ]
     }
