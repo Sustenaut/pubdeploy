@@ -43,8 +43,12 @@ pubrules imports nothing of pubdeploy. It loads three entry-point groups:
   `pubdeploy bump` runs it alone.
 - **`sustenaut.jobs`**, `jobs(config, workflows) -> jobs`: the deploys a person can
   start, for `pubrules jobs` and for a console that offers them. `deploy-again` runs the
-  workflow that calls k8s-deploy.yml, at the commit main is at; `deploy-live` runs the
-  release workflow with a version released already. It reads pubrules.json and the
+  workflow that calls k8s-deploy.yml, at the commit main is at; where that workflow passes
+  on `commit` and `end_hold`, `go-back` takes the service to a version that ran before and
+  `deploy-main` ends that; `deploy-live` runs the
+  release workflow with a version released already. `go-back` and `deploy-main` need pubrules'
+  kinds of input `ran` and `yes`; an older one leaves the jobs out and says so.
+  `pubdeploy.records` reads a unit's deployments: what was deployed, and whether it is held. It reads pubrules.json and the
   workflows' texts alone, so a service can ask it of a repository it has not cloned.
 
 ## Deploying a service to k3s
@@ -115,14 +119,18 @@ jobs:
   default branch, that one of the units never ran successfully by the records, whose
   image is gone, or that is from before the deploy block's `go_back` (`after`, a
   commit, and `why`, the sentence a person is shown). All units of `deploys` that
-  are on go back together. It brings back no data and no settings, and what the newer version added
-  on the server stays.
+  are on go back together. The data stays, and so do the settings kept outside the
+  repository; what the repository itself says of the deploy goes back with the version.
+  What the newer version added on the server stays.
 - From then on the units are held. A run without `commit` deploys nothing and says
   so, whatever started it: a merge, a person, a changed variable, a heal. A run with
   `end-hold` deploys main again and ends the hold. The hold is written before the
   rollback waits for its turn, and a rollback that fails leaves it. A rollback gives
   way only to a later one, or to a later `end-hold`. The caller offers
   both as inputs of `workflow_dispatch` (the head of k8s-deploy.yml has the lines).
+- A caller's `render` that waits for something keeps the unit's turn, and a rollback
+  waits behind it. So it asks `"$HELD" stops` at each round, and ends once that
+  ends 0: the run then deploys nothing.
 - It deploys with `actions/deploy-ssh`: the unit as the command, the rendered
   manifests as `input`, to `deploy@` the variable `SUSTENAUT_SERVER`, with the
   host key in the variable `SUSTENAUT_KNOWN_HOSTS` and the key in the secret

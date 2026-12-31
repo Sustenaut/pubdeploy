@@ -26,13 +26,37 @@ def without(repository):
     assert "deploy" not in repository["config"]
 
 
-@given(parsers.parse('"{name}" calls {workflow} for "{units}"'))
+@given(parsers.re(r'"(?P<name>[^"]+)" calls (?P<workflow>\S+) for "(?P<units>[^"]+)"$'))
 def calls(repository, name, workflow, units):
     lines = "".join(f"        {line.strip()}\n" for line in units.split(","))
     repository["workflows"][f".github/workflows/{name}"] = (
         "on: { workflow_dispatch: {} }\njobs:\n  deploy:\n"
         f"    uses: example-org/pubdeploy/.github/workflows/{workflow}@{'0' * 40} # v1.0.0\n"
         f"    with:\n      deploys: |\n{lines}")
+
+
+TAKES = "commit: { type: string }, end_hold: { type: boolean }"
+HANDS = "      commit: ${{ inputs.commit }}\n      end-hold: ${{ inputs.end_hold }}\n"
+BUT = {None: (TAKES, HANDS),
+       "end_hold is not taken": ("commit: { type: string }", HANDS),
+       "end_hold is taken as text": (TAKES.replace("boolean", "string"), HANDS),
+       "the version is taken as a number": (TAKES.replace("string", "number"), HANDS),
+       "end_hold is not handed on": (TAKES, HANDS.splitlines(keepends=True)[0])}
+
+
+@given(parsers.re(r'"(?P<name>[^"]+)" calls (?P<workflow>\S+) for "(?P<units>[^"]+)", taking a version and the end of '
+                  r'the hold(?:, but (?P<what>.+))?$'))
+def goes_back(repository, name, workflow, units, what):
+    calls(repository, name, workflow, units)
+    taken, handed = BUT[what]
+    path = f".github/workflows/{name}"
+    repository["workflows"][path] = repository["workflows"][path].replace(
+        "workflow_dispatch: {}", f"workflow_dispatch: {{ inputs: {{ {taken} }} }}") + handed
+
+
+@then(parsers.parse('"{job_id}" may start beside a running deploy'))
+def beside(answer, job_id):
+    assert [j["id"] for j in answer if j.get("beside")] == [job_id]
 
 
 @given(parsers.parse('"{name}" calls no workflow of pubdeploy\'s'))

@@ -5,6 +5,7 @@ workflow parsed as GitHub reads it."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -143,7 +144,7 @@ def deploys(workflow):
     assert with_["tailscale-oauth-client-id"] == "${{ secrets.TS_GH_OAUTH_CLIENT_ID }}"
     assert with_["tailscale-oauth-secret"] == "${{ secrets.TS_GH_OAUTH_SECRET }}"
     prepare = next(s for s in steps(workflow, "deploy") if s.get("name") == "Prepare the overlay")
-    assert prepare["env"] == {"VARS": "${{ toJSON(vars) }}"} and prepare["run"] == "${{ inputs.render }}"
+    assert prepare["env"]["VARS"] == "${{ toJSON(vars) }}" and prepare["run"] == "${{ inputs.render }}"
     render = next(s for s in steps(workflow, "deploy") if s.get("name") == "Render the manifests")
     assert render["env"]["OUT"] == with_["input"]
 
@@ -354,9 +355,31 @@ def gives_none(tmp_path):
                  r'ending holds up to (?P<ends>\d+)))?$'), target_fixture="result")
 def gate_runs(ctx, tmp_path, monkeypatch, gh, event, back, ends):
     back, ends = back or "", ends or ""
+    how_a_hold_is_read(tmp_path)
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Is it deployed?"),
-               {"SERVER": "server.example", "UNIT": "example", "GATE": "", "GATE_VALUE": "",
+               {"HELD": str(tmp_path / "held"), "SERVER": "server.example", "UNIT": "example", "GATE": "", "GATE_VALUE": "",
                 "EVENT": event, "BRANCH": "main", "SHA": SHA, "RECORD": "main", "BACK": back, "ENDS": ends})
+
+
+def how_a_hold_is_read(tmp_path):
+    subprocess.run(["bash", "-e", "-c", script("deploy", "Write how a hold is read")], check=True,
+                   env={**os.environ, "HELD": str(tmp_path / "held")})
+
+
+@when(parsers.re(r'a render that waits asks whether its run is stopped, (?:asking nothing|going back as (?P<back>\d+)|'
+                 r'ending holds up to (?P<ends>\d+))$'), target_fixture="result")
+def render_asks(ctx, tmp_path, monkeypatch, gh, workflow_env, back, ends):
+    how_a_hold_is_read(tmp_path)
+    given = {"HELD": str(tmp_path / "held"), "UNIT": "example", "RECORD": "main", "BACK": back or "", "ENDS": ends or ""}
+    assert set(given) <= workflow_env
+    return run_script(ctx, tmp_path, monkeypatch, gh, '"$HELD" stops', given)
+
+
+@pytest.fixture
+def workflow_env():
+    """What the workflow gives a caller's render."""
+    data = yaml.safe_load((WORKFLOW / "k8s-deploy.yml").read_text())
+    return set(next(s for s in data["jobs"]["deploy"]["steps"] if s.get("name") == "Prepare the overlay")["env"])
 
 
 @then("the gate deploys")
