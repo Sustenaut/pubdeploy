@@ -158,7 +158,7 @@ jobs:
         run: ./pubdeploy unplug render "$EXPERIMENT" --unit "$UNIT" --run "$RUN" > "$OUT"
 
       - name: Start them
-        uses: Sustenaut/pubdeploy/actions/deploy-ssh@0382849530de0d7f15745bcf9e4bc41c4a68fd49 # v0.20.6
+        uses: Sustenaut/pubdeploy/actions/deploy-ssh@6fa6f6244040fe5bb99d7c081adcefc24128cac5 # v0.22.0
         with:
           command: ${{ inputs.unit }}
           input: ${{ runner.temp }}/unplug.yaml
