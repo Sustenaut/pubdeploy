@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "k8s-deploy.yml gives a caller's `render` the program `$HELD`: `\"$HELD\" stops` ends 0 once a hold keeps this run from deploying. A render that waits, as the convergence engine's does for a release wave, can end then, so a rollback behind it gets its turn"
-}
