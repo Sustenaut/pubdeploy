@@ -1,0 +1,103 @@
+# Builds a service's image as soon as a commit is on the default branch, beside the checks
+# k8s-deploy.yml waits for, checks it, and pushes it to GitHub's container registry. The
+# deploy then takes that image and builds nothing.
+#
+#   name: image
+#   on:
+#     push: { branches: [main] }
+#   permissions: { contents: read, packages: write }
+#   jobs:
+#     image:
+#       uses: Sustenaut/pubdeploy/.github/workflows/k8s-image.yml@<commit> # vX.Y.Z
+#       with:
+#         image: ghcr.io/example/example-app
+#         check: docker run --rm "$IMAGE" python -c 'import example.main'
+#
+# The caller is .github/workflows/image.yml, where k8s-deploy.yml looks for it, and gives the
+# same image, check and build-args as the repository's call of k8s-deploy.yml, whose check
+# is not run again on an image built here: `pubrules sync --check` fails when they differ.
+#
+# It deploys nothing. An image whose commit's checks then fail is pushed and never used. The
+# run keeps the image's digest as the artifact image-<the image's last part>: k8s-deploy.yml takes the
+# digest from the run of a push to the default branch, since a tag can be pushed by any
+# workflow that may write packages, one on another branch too. When this run fails,
+# k8s-deploy.yml builds the image itself.
+name: k8s-image
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: The image, without a tag, such as ghcr.io/example/example-app. It is tagged with the commit.
+        type: string
+        required: true
+      check:
+        description: A command run once the image is built, before it is pushed, with the image in IMAGE.
+        type: string
+        default: ''
+      build-args:
+        description: Build arguments, one NAME=value per line.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    # k8s-deploy.yml's build of the same commit waits here, without a runner, for this one.
+    concurrency:
+      group: image-${{ inputs.image }}-${{ github.sha }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Read the image's name
+        id: name
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9._/-]*$ ]] ||
+            { echo "::error::image: '$IMAGE' is not an image name in lower case, without a tag"; exit 1; }
+          echo "scope=${IMAGE##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image
+        uses: Sustenaut/pubhost/actions/docker-build@51bb361ab4fca81c22b99b8299fbbbf09bf8875f # v0.5.1
+        with:
+          tags: ${{ inputs.image }}:${{ github.sha }}
+          scope: ${{ steps.name.outputs.scope }}
+          build-args: ${{ inputs.build-args }}
+
+      - name: Check the image
+        if: inputs.check != ''
+        env:
+          IMAGE: ${{ inputs.image }}:${{ github.sha }}
+        run: ${{ inputs.check }}
+
+      - name: Push the image
+        env:
+          IMAGE: ${{ inputs.image }}:${{ github.sha }}
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$IMAGE"
+          digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE" |
+            sed -n "s|^${IMAGE%:*}@||p" | head -n 1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::$IMAGE was pushed, and has no digest: '$digest'"; exit 1; }
+          echo "$digest" > "$RUNNER_TEMP/digest"
+
+      - name: Keep the digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ steps.name.outputs.scope }}
+          path: ${{ runner.temp }}/digest
+          overwrite: true
+          retention-days: 7

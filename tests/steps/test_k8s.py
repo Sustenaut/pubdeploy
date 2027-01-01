@@ -110,9 +110,9 @@ def build_job(workflow):
     check, push = names.index("Check the image"), names.index("Push the image")
     assert build < check < push
     check_step = steps(workflow, "build")[check]
-    assert check_step["if"] == "inputs.check != ''" and check_step["run"] == "${{ inputs.check }}"
+    assert check_step["if"] == "steps.built.outputs.digest == '' && inputs.check != ''" and check_step["run"] == "${{ inputs.check }}"
     assert "docker login ghcr.io" in steps(workflow, "build")[push]["run"]
-    assert workflow["data"]["jobs"]["build"]["permissions"] == {"contents": "read", "packages": "write"}
+    assert workflow["data"]["jobs"]["build"]["permissions"] == {"actions": "read", "contents": "read", "packages": "write"}
 
 
 @then("its deploy job runs once per unit, in the environment the caller names, one run at a time per unit")
@@ -201,6 +201,13 @@ FAKE_GH = f"""#!{sys.executable}
 import json, os, subprocess, sys
 state = json.load(open(os.environ["FAKE_GH"]))
 args = [a for a in sys.argv[2:] if a != "--paginate"]
+if sys.argv[1:3] == ["run", "download"]:
+    kept = state["kept"].get(sys.argv[3] + " " + args[args.index("-n") + 1])
+    if kept is None:
+        sys.exit("no artifact matches any of the names or patterns provided")
+    os.makedirs(args[args.index("-D") + 1], exist_ok=True)
+    open(os.path.join(args[args.index("-D") + 1], "digest"), "w").write(kept + "\\n")
+    sys.exit()
 if args[:2] == ["-X", "POST"]:
     tried = os.environ["FAKE_GH"] + ".tried"
     n = int(open(tried).read()) if os.path.exists(tried) else 0
@@ -219,6 +226,10 @@ if args[0] == "-H":
 endpoint, jq = args[0], args[args.index("--jq") + 1]
 if endpoint.endswith("/actions/workflows"):
     answer = {{"workflows": [{{"name": n}} for n in state["workflows"]]}}
+elif "/actions/runs?" in endpoint and "branch=" in endpoint:
+    query = dict(p.split("=") for p in endpoint.partition("?")[2].split("&"))
+    answer = {{"workflow_runs": [r for r in state["pushes"] if (r["head_sha"], r["event"], r["head_branch"])
+                                 == (query["head_sha"], query["event"], query["branch"])]}}
 elif "/actions/runs?" in endpoint:
     count = os.environ["FAKE_GH"] + ".count"
     n = int(open(count).read()) if os.path.exists(count) else 0
@@ -252,7 +263,7 @@ def gh(tmp_path):
     (bin_dir / "gh").write_text(FAKE_GH)
     (bin_dir / "gh").chmod(0o755)
     return {"workflows": [], "runs": [], "head": SHA, "refuses": 0, "records": [], "compare": {},
-            "pubrules": {"deploy": {}}, "unreadable": False, "bin": bin_dir}
+            "pubrules": {"deploy": {}}, "unreadable": False, "pushes": [], "kept": {}, "bin": bin_dir}
 
 
 def runs(text):
@@ -426,7 +437,8 @@ def push_gives(tmp_path, digest):
 
 @then("its deploy job sets the image to the commit's tag and that digest, and looks for both in what it rendered")
 def by_digest(workflow):
-    assert workflow["data"]["jobs"]["build"]["outputs"]["digest"] == "${{ steps.push.outputs.digest }}"
+    assert workflow["data"]["jobs"]["build"]["outputs"]["digest"] == \
+        "${{ steps.built.outputs.digest || steps.push.outputs.digest }}"
     named = {s.get("name"): s for s in steps(workflow, "deploy")}
     for name in ("Set the image", "Render the manifests"):
         assert named[name]["env"]["DIGEST"] == "${{ matrix.digest || needs.build.outputs.digest }}", name
@@ -642,3 +654,67 @@ def builds_unkept(workflow):
     for name in ("The build arguments", "Build the image", "Push the image"):
         assert found[name]["if"] == "steps.kept.outputs.kept != 'true'", name
     assert found["Check the image"]["if"] == "steps.kept.outputs.kept != 'true' && inputs.check != ''"
+
+
+# --- the image built beside the checks --------------------------------------------------------------
+
+
+@given(parsers.re(r'"(?P<path>[^"]+)" ran on the commit, by a (?P<event>\S+) to "(?P<branch>[^"]+)"'
+                  r'(?:, and kept "(?P<kept>[^"]*)")?$'))
+def ran_image(gh, path, event, branch, kept):
+    run = 50 + len(gh["pushes"])
+    gh["pushes"].append({"id": run, "path": f".github/workflows/{path}", "event": event, "head_branch": branch,
+                         "head_sha": SHA})
+    if kept is not None:
+        gh["kept"][f"{run} image-app"] = spelled(kept)
+
+
+@when("the deploy asks whether the image is built", target_fixture="result")
+def asks_built(ctx, tmp_path, monkeypatch, gh):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("build", "Is the image built?"),
+                      {"ACTOR": "someone", "BRANCH": "main", "SHA": SHA, "IMAGE": "ghcr.io/example/app", "SCOPE": "app",
+                       "RUNNER_TEMP": str(tmp_path)})
+
+
+@then(parsers.parse('the digest it takes is "{digest}"'))
+def takes(tmp_path, digest):
+    assert output(tmp_path) == ("" if digest == "none" else f"digest={spelled(digest)}\n"), output(tmp_path)
+
+
+@then("its build job asks that only after a merge, and builds, checks and pushes only without such an image")
+def builds_unbuilt(workflow):
+    found = {s.get("name"): s for s in steps(workflow, "build")}
+    assert found["Is the image built?"]["if"] == "github.event_name == 'workflow_run'"
+    for name in ("Build the image", "Push the image"):
+        assert found[name]["if"] == "steps.built.outputs.digest == ''", name
+
+
+@then("both builds of a commit's image are one at a time")
+def one_build():
+    group = {name: yaml.safe_load((WORKFLOW / f"{name}.yml").read_text())["jobs"][job]["concurrency"]
+             for name, job in (("k8s-deploy", "build"), ("k8s-image", "image"))}
+    assert group["k8s-deploy"].pop("group") == "image-${{ inputs.image }}-" + READY
+    assert group["k8s-image"].pop("group") == "image-${{ inputs.image }}-${{ github.sha }}"
+    assert group["k8s-deploy"] == group["k8s-image"] == {"cancel-in-progress": False, "queue": "max"}
+
+
+@then("it builds only a push to the default branch, checks the image before it pushes it, and keeps its digest last")
+def image_job(workflow):
+    job = workflow["data"]["jobs"]["image"]
+    assert job["if"] == "github.event_name == 'push' && github.ref_name == github.event.repository.default_branch"
+    assert job["permissions"] == {"contents": "read", "packages": "write"}
+    assert [s.get("name") for s in job["steps"]] == [None, "Read the image's name", "Build the image", "Check the image",
+                                                     "Push the image", "Keep the digest"]
+    assert job["steps"][3]["run"] == "${{ inputs.check }}"
+    assert job["steps"][5]["with"]["name"] == "image-${{ steps.name.outputs.scope }}"
+
+
+@when(parsers.parse('image.yml pushes the image "{image}"'), target_fixture="result")
+def image_pushed(ctx, tmp_path, monkeypatch, gh, image):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("image", "Push the image", "k8s-image.yml"),
+                      {"IMAGE": f"{image}:{SHA}", "TOKEN": "t", "ACTOR": "someone", "RUNNER_TEMP": str(tmp_path)})
+
+
+@then(parsers.parse('the digest it keeps is "{digest}"'))
+def keeps_digest(tmp_path, digest):
+    assert (tmp_path / "digest").read_text() == spelled(digest) + "\n"

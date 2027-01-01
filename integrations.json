@@ -30,6 +30,7 @@
       "paths": [
         ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
+        ".github/workflows/k8s-image.yml",
         "src/pubdeploy/units.py"
       ],
       "mode": "required"

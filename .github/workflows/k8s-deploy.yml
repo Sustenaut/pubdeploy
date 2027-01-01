@@ -33,6 +33,10 @@
 # deploy (for a unit whose namespace and Secrets are not on the server yet). Every
 # overlay is rendered on every run, so a broken one fails even when it is off.
 #
+# Where the repository has an image.yml that calls k8s-image.yml, the image is built while
+# those workflows run, and a deploy a merge started takes it, by the digest that run kept,
+# and builds nothing. Without it, or when it failed, the image is built here.
+#
 # The server is the variable SUSTENAUT_SERVER, its host key SUSTENAUT_KNOWN_HOSTS,
 # the key the secret SUSTENAUT_DEPLOY_SSH_KEY. SSH is reachable over a tailnet only,
 # so the job joins it first as tag:ci, with the secrets TS_GH_OAUTH_CLIENT_ID and
@@ -304,15 +308,23 @@ jobs:
           done
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
+  # The image: the one k8s-image.yml built of the commit while its checks ran, or, without
+  # one, built here.
   build:
     needs: ready
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       packages: write
+    # k8s-image.yml's group: a build of the commit that has not ended is waited for.
+    concurrency:
+      group: image-${{ inputs.image }}-${{ needs.ready.outputs.sha }}
+      cancel-in-progress: false
+      queue: max
     outputs:
       deploys: ${{ steps.deploys.outputs.deploys }}
-      digest: ${{ steps.push.outputs.digest }}
+      digest: ${{ steps.built.outputs.digest || steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ needs.ready.outputs.sha }}', persist-credentials: false }
@@ -339,7 +351,38 @@ jobs:
           echo "deploys=$(jq -c 'map(del(.words))' <<<"$deploys")" >> "$GITHUB_OUTPUT"
           echo "scope=${IMAGE##*/}" >> "$GITHUB_OUTPUT"
 
+      # By the digest the run itself kept, never by the commit's tag: any workflow that may
+      # write packages can push a tag, one on another branch too, but only a push to the
+      # default branch makes a run like this. A deploy by hand builds again, as
+      # its variables may have changed. Whatever can't be read here is built below.
+      - name: Is the image built?
+        id: built
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ needs.ready.outputs.sha }}
+          IMAGE: ${{ inputs.image }}
+          SCOPE: ${{ steps.deploys.outputs.scope }}
+        run: |
+          built() { echo "$1: it is built here"; exit 0; }
+          run=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=push&branch=$BRANCH&per_page=100" --jq '
+            [.workflow_runs[] | select(.path | split("@")[0] == ".github/workflows/image.yml")] | max_by(.id).id // ""') ||
+            built "GitHub did not say whether image.yml ran on $SHA"
+          [[ -n "$run" ]] || built "image.yml did not run on $SHA"
+          gh run download "$run" -R "$REPO" -n "image-$SCOPE" -D "$RUNNER_TEMP/built" ||
+            built "image.yml's run $run kept no image"
+          digest=$(cat "$RUNNER_TEMP/built/digest") || built "image.yml's run $run kept no digest"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || built "image.yml's run $run kept '$digest', which is no digest"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker manifest inspect "$IMAGE@$digest" >/dev/null || built "$IMAGE@$digest is not in the registry"
+          echo "$IMAGE@$digest was built and checked by image.yml's run $run: it is deployed as it is"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       - name: Build the image
+        if: steps.built.outputs.digest == ''
         uses: Sustenaut/pubhost/actions/docker-build@51bb361ab4fca81c22b99b8299fbbbf09bf8875f # v0.5.1
         with:
           tags: ${{ inputs.image }}:${{ needs.ready.outputs.sha }}
@@ -347,7 +390,7 @@ jobs:
           build-args: ${{ inputs.build-args }}
 
       - name: Check the image
-        if: inputs.check != ''
+        if: steps.built.outputs.digest == '' && inputs.check != ''
         env:
           IMAGE: ${{ inputs.image }}:${{ needs.ready.outputs.sha }}
         run: ${{ inputs.check }}
@@ -355,6 +398,7 @@ jobs:
       # The digest names the very image: a tag can be pushed again.
       - name: Push the image
         id: push
+        if: steps.built.outputs.digest == ''
         env:
           IMAGE: ${{ inputs.image }}:${{ needs.ready.outputs.sha }}
           TOKEN: ${{ github.token }}

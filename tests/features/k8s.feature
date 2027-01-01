@@ -96,6 +96,48 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When I parse the workflow "k8s-deploy.yml"
     Then its deploy job sets the image to the commit's tag and that digest, and looks for both in what it rendered
 
+  Scenario: k8s-image builds a push to the default branch, and keeps the digest of what it checked
+    When I parse the workflow "k8s-image.yml"
+    Then it builds only a push to the default branch, checks the image before it pushes it, and keeps its digest last
+    Given the pushed image has the digests "ghcr.io/example/other@sha256:{b}, ghcr.io/example/app@sha256:{a}"
+    When image.yml pushes the image "ghcr.io/example/app"
+    Then it succeeds
+    And the digest it keeps is "sha256:{a}"
+
+  Scenario: A deploy takes the image that was built beside the checks
+    Given "ci.yml" ran on the commit, by a push to "main"
+    And "image.yml" ran on the commit, by a push to "main", and kept "sha256:{a}"
+    And the registry keeps the image
+    When the deploy asks whether the image is built
+    Then it succeeds
+    And the digest it takes is "sha256:{a}"
+    When I parse the workflow "k8s-deploy.yml"
+    Then its build job asks that only after a merge, and builds, checks and pushes only without such an image
+    And both builds of a commit's image are one at a time
+
+  Scenario Outline: A deploy builds the image itself: <why>
+    Given "<workflow>" ran on the commit, by a <event> to "<branch>", and kept "<kept>"
+    And the registry <keeps> the image
+    When the deploy asks whether the image is built
+    Then it succeeds
+    And it prints "<says>"
+    And the digest it takes is "none"
+
+    Examples:
+      | why                                   | workflow  | event             | branch | kept       | keeps         | says                     |
+      | another branch's run kept the digest  | image.yml | push              | other  | sha256:{b} | keeps         | image.yml did not run on |
+      | it was no push                        | image.yml | workflow_dispatch | main   | sha256:{b} | keeps         | image.yml did not run on |
+      | another workflow's run kept a digest  | other.yml | push              | main   | sha256:{b} | keeps         | image.yml did not run on |
+      | what the run kept is no digest        | image.yml | push              | main   | latest     | keeps         | which is no digest       |
+      | the registry no longer has the image  | image.yml | push              | main   | sha256:{a} | does not keep | is not in the registry   |
+
+  Scenario: A deploy builds the image itself when image.yml failed before it kept one
+    Given "image.yml" ran on the commit, by a push to "main"
+    When the deploy asks whether the image is built
+    Then it succeeds
+    And it prints "kept no image: it is built here"
+    And the digest it takes is "none"
+
   Scenario Outline: A released version's image the registry keeps is deployed as it is: the registry <keeps> it
     Given the registry <keeps> the image
     When the release workflow asks whether the image is kept

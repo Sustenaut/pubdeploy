@@ -1125,6 +1125,14 @@ def calls_k8s_deploy(world, version, deploys, push, only):
     (world.root / ".github" / "workflows" / "deploy.yml").write_text(caller(version, deploys, bool(push), not only))
 
 
+@given(parsers.parse('image.yml calls k8s-image.yml for the image "{image}", on push to {branch}'))
+def calls_k8s_image(world, image, branch):
+    (world.root / ".github" / "workflows" / "image.yml").write_text(
+        f"name: image\non:\n  push: {{ branches: [{branch}] }}\njobs:\n  image:\n"
+        "    uses: example-org/pubdeploy/.github/workflows/k8s-image.yml@v0.1.0\n"
+        f"    with:\n      image: {image}\n")
+
+
 @given(parsers.parse('the unit "{unit}" is from "{source}"'))
 def unit_from(world, unit, source):
     world.block["units"][unit]["from"] = source

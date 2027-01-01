@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "k8s-image.yml, called by a repository's image.yml on each push to main, builds, checks and pushes a service's image while the commit's checks run, and k8s-deploy.yml then deploys that image by the digest the run kept instead of building it. Without it, or when it failed, the deploy builds the image as before. pubrules sync --check fails when the two calls give a different image, check or build-args"
+}

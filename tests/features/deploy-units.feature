@@ -86,6 +86,21 @@ Feature: A deploy block's units, each walked and journaled on its own
     When I check the workflow against the units
     Then the only problem starts "deploy: deploy.yml calls k8s-deploy.yml, which deploys what a run of main tested and records each deploy, and a walk runs it by hand"
 
+  Scenario: An image.yml that builds what the deploy workflow would is no problem
+    Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other"
+    And image.yml calls k8s-image.yml for the image "ghcr.io/example-org/example", on push to main
+    When I check the workflow against the units
+    Then there is no problem
+
+  Scenario: An image.yml that builds something else, or not each commit, is named
+    Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other"
+    And image.yml calls k8s-image.yml for the image "ghcr.io/example-org/other", on push to main
+    When I check the workflow against the units
+    Then the only problem starts "deploy: image.yml and deploy.yml give a different image"
+    Given image.yml calls k8s-image.yml for the image "ghcr.io/example-org/example", on push to other
+    When I check the workflow against the units
+    Then the only problem starts "deploy: image.yml builds the image of each commit on main"
+
   Scenario: A unit from release is a deploys line of the release workflow, not of the deploy workflow
     Given the unit "other" is from "release"
     And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"
