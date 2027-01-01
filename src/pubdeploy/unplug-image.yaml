@@ -1,0 +1,3 @@
+# The image of the unplug Jobs (unplug_jobs.py), not the service's own, which may be what is
+# broken. A file of its own, with its full version, so that `pubrules images` can move it.
+image: python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0

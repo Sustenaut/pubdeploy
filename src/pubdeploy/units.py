@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -105,21 +105,34 @@ def source(block: dict[str, Any], unit: str) -> str:
     return unit_block(block, unit).get("from", MAIN)
 
 
-def deploys(text: str, pattern: re.Pattern[str] = CALLS) -> list[tuple[str, str]] | None:
-    """The (overlay, unit) of each deploys line of a workflow calling
-    k8s-deploy.yml (or, given its pattern, k8s-deploy-release.yml), or None
-    when it calls none."""
+class Line(NamedTuple):
+    """A line of `deploys`: DIR UNIT [VARIABLE]."""
+    overlay: str
+    unit: str
+    variable: str  # the unit deploys only while this variable is "on"; "" for always
+
+
+def deploy_lines(text: str, pattern: re.Pattern[str] = CALLS) -> list[Line] | None:
+    """Each line of `deploys` of a workflow calling k8s-deploy.yml (or, given its pattern,
+    k8s-deploy-release.yml), or None when it calls none. A line that names no unit is left out."""
     try:
         found = yaml.safe_load(text)
     except yaml.YAMLError:
         return None
     jobs = found.get("jobs") if isinstance(found, dict) else None
-    out = None
+    out: list[Line] | None = None
     for job in (jobs or {}).values():
         if isinstance(job, dict) and pattern.search(str(job.get("uses", ""))):
             given = str((job.get("with") or {}).get("deploys", ""))
-            out = (out or []) + [tuple(line.split()[:2]) for line in given.splitlines() if len(line.split()) >= 2]
+            words = [line.split() for line in given.splitlines()]
+            out = (out or []) + [Line(w[0], w[1], w[2] if len(w) > 2 else "") for w in words if len(w) >= 2]
     return out
+
+
+def deploys(text: str, pattern: re.Pattern[str] = CALLS) -> list[tuple[str, str]] | None:
+    """The (overlay, unit) of each of its `deploy_lines`, or None when it calls none."""
+    lines = deploy_lines(text, pattern)
+    return None if lines is None else [(line.overlay, line.unit) for line in lines]
 
 
 def problems(root: Path, block: dict[str, Any]) -> list[str]:

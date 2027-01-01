@@ -66,6 +66,20 @@ Feature: A live run's needs, walked by pubdeploy's executor outside the converge
     When the executor walks the run
     Then "a" ended "failed", saying "it ran past its budget"
 
+  Scenario: A walk ended at its budget has a moment to clean up
+    Given a running run with the need "a" of a 0.1 s budget
+    And the walk of "a" needs 0.2 s to clean up when it is ended
+    When the executor walks the run
+    Then "a" ended "failed", saying "it ran past its budget"
+    And the walk of "a" had cleaned up, and was not killed
+
+  Scenario: A walk that doesn't end when it is told to is killed
+    Given a running run with the need "a" of a 0.1 s budget
+    And the walk of "a" needs 60 s to clean up when it is ended
+    When the executor walks the run
+    Then "a" ended "failed", saying "it ran past its budget"
+    And the walk of "a" was killed
+
   Scenario: A Stop ends each walking need as its stop class says, and starts nothing more
     Given a running run with the needs "sig" stopping by signal, "short" that shortens, "cont" that continues, and "later" after "cont"
     And every walk waits until it is told to end

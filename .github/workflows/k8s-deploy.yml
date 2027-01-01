@@ -110,6 +110,7 @@ on:
       require:
         description: The workflows, by name and space-separated, that must have passed on a push of the commit before it deploys; a name starting with ? only where the repository has it.
         type: string
+        # pubrules' sync --check knows this default (environments.REQUIRE): change both.
         default: ci ?integrations
       wait:
         description: The minutes the ready job waits for those workflows to finish.
@@ -514,7 +515,8 @@ jobs:
                 description: ($sha[:7] + " to " + $unit)}' |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
           fi
-          # Before the writes that follow: if one fails, the record is still marked as failed.
+          # Before the writes that follow: if one fails, the deploy is skipped and the record is
+          # still marked, as inactive: it never reached the server.
           echo "id=$id" >> "$GITHUB_OUTPUT"
           if [[ "$AGAIN" == true ]]; then
             echo "Another deploy was recorded after the hold $BACK: held again, by $id."
@@ -546,7 +548,7 @@ jobs:
           ID: ${{ steps.record.outputs.id || matrix.id }}
           OUTCOME: ${{ steps.deploy.outcome }}
         run: |
-          # Skipped: a rollback that never reached the server.
+          # Skipped: one that never reached the server (deploy.rollout says so).
           case "$OUTCOME" in success) state=success ;; skipped | '') state=inactive ;; *) state=failure ;; esac
           for try in 1 2 3 4; do
             if gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" -F auto_inactive=false >/dev/null; then
