@@ -164,7 +164,9 @@ jobs:
 ```
 
 - It gives the same `image`, `check` and `build-args` as the call of k8s-deploy.yml, which
-  doesn't check the image again. `pubrules sync --check` fails when they differ.
+  doesn't check the image again. The run keeps a hash of the three, as they were
+  evaluated, and a deploy whose own differ builds the image itself. `pubrules sync
+  --check` fails when the two files differ.
 - It deploys nothing. A commit whose checks then fail leaves an image nobody uses.
 - The `build` job of the deploy waits, without a runner, for a build of the commit that
   has not ended. It takes the image by the digest that run kept (an artifact, for 7

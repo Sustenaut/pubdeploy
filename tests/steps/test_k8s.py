@@ -4,6 +4,7 @@ workflow parsed as GitHub reads it."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -660,19 +661,28 @@ def builds_unkept(workflow):
 
 
 @given(parsers.re(r'"(?P<path>[^"]+)" ran on the commit, by a (?P<event>\S+) to "(?P<branch>[^"]+)"'
-                  r'(?:, and kept "(?P<kept>[^"]*)")?$'))
-def ran_image(gh, path, event, branch, kept):
+                  r'(?:, and kept "(?P<kept>[^"]*)"(?:, checked by "(?P<check>[^"]*)")?)?$'))
+def ran_image(gh, path, event, branch, kept, check):
     run = 50 + len(gh["pushes"])
     gh["pushes"].append({"id": run, "path": f".github/workflows/{path}", "event": event, "head_branch": branch,
                          "head_sha": SHA})
     if kept is not None:
-        gh["kept"][f"{run} image-app"] = spelled(kept)
+        gh["kept"][f"{run} image-app"] = f"{spelled(kept)}\n{asked(check or CHECK)}"
+
+
+CHECK = "docker run app"
+
+
+def asked(check, args="A=1"):
+    """The hash of what a call gives, as both workflows write it."""
+    return hashlib.sha256((json.dumps(["ghcr.io/example/app", check, args], separators=(",", ":")) + "\n").encode()).hexdigest()
 
 
 @when("the deploy asks whether the image is built", target_fixture="result")
 def asks_built(ctx, tmp_path, monkeypatch, gh):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("build", "Is the image built?"),
                       {"ACTOR": "someone", "BRANCH": "main", "SHA": SHA, "IMAGE": "ghcr.io/example/app", "SCOPE": "app",
+                       "NAME": "ghcr.io/example/app", "CHECK": CHECK + "\n", "BUILD_ARGS": "A=1\n",
                        "RUNNER_TEMP": str(tmp_path)})
 
 
@@ -703,6 +713,7 @@ def image_job(workflow):
     job = workflow["data"]["jobs"]["image"]
     assert job["if"] == "github.event_name == 'push' && github.ref_name == github.event.repository.default_branch"
     assert job["permissions"] == {"contents": "read", "packages": "write"}
+    assert job["timeout-minutes"] == 15
     assert [s.get("name") for s in job["steps"]] == [None, "Read the image's name", "Build the image", "Check the image",
                                                      "Push the image", "Keep the digest"]
     assert job["steps"][3]["run"] == "${{ inputs.check }}"
@@ -712,9 +723,10 @@ def image_job(workflow):
 @when(parsers.parse('image.yml pushes the image "{image}"'), target_fixture="result")
 def image_pushed(ctx, tmp_path, monkeypatch, gh, image):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("image", "Push the image", "k8s-image.yml"),
-                      {"IMAGE": f"{image}:{SHA}", "TOKEN": "t", "ACTOR": "someone", "RUNNER_TEMP": str(tmp_path)})
+                      {"IMAGE": f"{image}:{SHA}", "TOKEN": "t", "ACTOR": "someone", "RUNNER_TEMP": str(tmp_path),
+                       "NAME": image, "CHECK": CHECK + "\n", "BUILD_ARGS": "A=1\n"})
 
 
 @then(parsers.parse('the digest it keeps is "{digest}"'))
 def keeps_digest(tmp_path, digest):
-    assert (tmp_path / "digest").read_text() == spelled(digest) + "\n"
+    assert (tmp_path / "digest").read_text() == f"{spelled(digest)}\n{asked(CHECK)}\n"

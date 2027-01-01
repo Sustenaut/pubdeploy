@@ -366,6 +366,9 @@ jobs:
           SHA: ${{ needs.ready.outputs.sha }}
           IMAGE: ${{ inputs.image }}
           SCOPE: ${{ steps.deploys.outputs.scope }}
+          NAME: ${{ inputs.image }}
+          CHECK: ${{ inputs.check }}
+          BUILD_ARGS: ${{ inputs.build-args }}
         run: |
           built() { echo "$1: it is built here"; exit 0; }
           run=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=push&branch=$BRANCH&per_page=100" --jq '
@@ -374,8 +377,10 @@ jobs:
           [[ -n "$run" ]] || built "image.yml did not run on $SHA"
           gh run download "$run" -R "$REPO" -n "image-$SCOPE" -D "$RUNNER_TEMP/built" ||
             built "image.yml's run $run kept no image"
-          digest=$(cat "$RUNNER_TEMP/built/digest") || built "image.yml's run $run kept no digest"
+          { read -r digest && read -r given; } < "$RUNNER_TEMP/built/digest" || built "image.yml's run $run kept no digest"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || built "image.yml's run $run kept '$digest', which is no digest"
+          asked=$(jq -cn '[env.NAME, env.CHECK, env.BUILD_ARGS] | map(gsub("^\\s+|\\s+$"; ""))' | sha256sum | cut -d ' ' -f 1)
+          [[ "$given" == "$asked" ]] || built "image.yml's run $run was given another image, check or build-args"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker manifest inspect "$IMAGE@$digest" >/dev/null || built "$IMAGE@$digest is not in the registry"
           echo "$IMAGE@$digest was built and checked by image.yml's run $run: it is deployed as it is"

@@ -34,9 +34,9 @@ gives does not start at all. The bump that moves the pin rewrites a caller
 that lacks one of these (`retrigger`).
 
 Where the repository also has an image.yml calling k8s-image.yml, a deploy
-takes the image that built, and runs no check on it again, so the two calls
-must give the same image, check and build-args, and image.yml must start on
-each push to main: otherwise no deploy finds its image.
+takes the image that built only when both calls gave it the same image, check
+and build-args, and image.yml must start on each push to main: otherwise
+every deploy builds its image again.
 """
 
 from __future__ import annotations
@@ -165,33 +165,42 @@ def problems(root: Path, block: dict[str, Any]) -> list[str]:
     return out
 
 
-def given(text: str, pattern: re.Pattern[str]) -> dict[str, Any] | None:
-    """What the first job calling the reusable workflow gives it, or None when none does."""
+def calls(text: str, pattern: re.Pattern[str]) -> list[dict[str, str]]:
+    """What each job calling the reusable workflow gives it of what makes an image."""
     try:
         found = yaml.safe_load(text)
     except yaml.YAMLError:
-        return None
+        return []
     jobs = found.get("jobs") if isinstance(found, dict) else None
+    out = []
     for job in (jobs if isinstance(jobs, dict) else {}).values():
         if isinstance(job, dict) and pattern.search(str(job.get("uses", ""))):
-            return job.get("with") or {}
-    return None
+            inputs = job.get("with")
+            inputs = inputs if isinstance(inputs, dict) else {}
+            out.append({name: str(inputs.get(name, "")).strip() for name in ("image", "check", "build-args")})
+    return out
 
 
 def image_problems(root: Path, text: str, workflow: str) -> list[str]:
     """An image.yml calling k8s-image.yml builds on each push to main what the deploy
-    workflow would build: the same image, check and build-args."""
+    workflow would build: each of its images, with the same check and build-args."""
     try:
         image_text = (root / WORKFLOWS / IMAGE_WORKFLOW).read_text(encoding="utf-8")
     except OSError:
         return []
-    built, deployed = given(image_text, CALLS_IMAGE), given(text, CALLS)
-    if built is None or deployed is None:
+    deployed = calls(text, CALLS)
+    built = calls(image_text, CALLS_IMAGE)
+    if not built or not deployed:
         return []
-    out = [f"deploy: {IMAGE_WORKFLOW} and {workflow} give a different {name}, and a deploy takes the image "
-           f"{IMAGE_WORKFLOW} built without checking it again: give both the same"
-           for name in ("image", "check", "build-args")
-           if str(built.get(name, "")).strip() != str(deployed.get(name, "")).strip()]
+    out = []
+    for one in built:
+        same = [d for d in deployed if d["image"] == one["image"]]
+        if not same:
+            out.append(f"deploy: {IMAGE_WORKFLOW} builds the image '{one['image']}', and {workflow} deploys no such "
+                       "image: give both the same")
+        out += [f"deploy: {IMAGE_WORKFLOW} and {workflow} give {one['image']} a different {name}, so the deploy "
+                "builds it again: give both the same"
+                for name in ("check", "build-args") if any(d[name] != one[name] for d in same)]
     found = yaml.safe_load(image_text)
     on = found.get("on", found.get(True))  # YAML 1.1 reads `on` as true
     push = on.get("push") if isinstance(on, dict) else None

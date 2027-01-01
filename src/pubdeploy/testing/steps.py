@@ -1125,12 +1125,15 @@ def calls_k8s_deploy(world, version, deploys, push, only):
     (world.root / ".github" / "workflows" / "deploy.yml").write_text(caller(version, deploys, bool(push), not only))
 
 
-@given(parsers.parse('image.yml calls k8s-image.yml for the image "{image}", on push to {branch}'))
-def calls_k8s_image(world, image, branch):
+@given(parsers.re(r'image.yml calls k8s-image.yml for the image "(?P<image>[^"]+)", on push to (?P<branch>\w+)'
+                  r'(?:, after one for "(?P<first>[^"]+)")?(?:, checked by "(?P<check>[^"]+)")?$'))
+def calls_k8s_image(world, image, branch, first, check):
+    call = ("    uses: example-org/pubdeploy/.github/workflows/k8s-image.yml@v0.1.0\n"
+            "    with:\n      image: {}\n")
     (world.root / ".github" / "workflows" / "image.yml").write_text(
-        f"name: image\non:\n  push: {{ branches: [{branch}] }}\njobs:\n  image:\n"
-        "    uses: example-org/pubdeploy/.github/workflows/k8s-image.yml@v0.1.0\n"
-        f"    with:\n      image: {image}\n")
+        f"name: image\non:\n  push: {{ branches: [{branch}] }}\njobs:\n"
+        + (f"  first:\n{call.format(first)}" if first else "")
+        + f"  image:\n{call.format(image)}" + (f"      check: {check}\n" if check else ""))
 
 
 @given(parsers.parse('the unit "{unit}" is from "{source}"'))

@@ -131,6 +131,14 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
       | what the run kept is no digest        | image.yml | push              | main   | latest     | keeps         | which is no digest       |
       | the registry no longer has the image  | image.yml | push              | main   | sha256:{a} | does not keep | is not in the registry   |
 
+  Scenario: A deploy builds the image itself when image.yml checked it otherwise
+    Given "image.yml" ran on the commit, by a push to "main", and kept "sha256:{a}", checked by "true"
+    And the registry keeps the image
+    When the deploy asks whether the image is built
+    Then it succeeds
+    And it prints "was given another image, check or build-args"
+    And the digest it takes is "none"
+
   Scenario: A deploy builds the image itself when image.yml failed before it kept one
     Given "image.yml" ran on the commit, by a push to "main"
     When the deploy asks whether the image is built
