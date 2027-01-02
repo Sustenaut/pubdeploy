@@ -206,6 +206,13 @@ Feature: pubrules deploy check walks every need, and changes nothing
     Then "deploy.rollout:example" is drift
     And it prints "the last deploy, of 0ld0ld0, ended in failure: what example runs is not known"
 
+  Scenario: A last deploy that never reached the server changed nothing, and is said so
+    Given the unit "example" has a deploy of "abc1234" on record, which ended in "success"
+    And the unit "example" has a deploy of "0ld0ld0" on record, which ended in "inactive"
+    When I run pubdeploy "check"
+    Then "deploy.rollout:example" is drift
+    And it prints "the last deploy, of 0ld0ld0, never reached the server: example runs what it ran before"
+
   Scenario: A unit that went back is held, and no heal deploys main over it
     Given the unit "example" has a deploy of "0ld0ld0" on record, which ended in "success", and holds it there
     When I run pubdeploy "check"

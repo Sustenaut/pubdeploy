@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
+NOT_REACHED = "inactive"  # the state k8s-deploy.yml ends the record of a deploy in whose deploy step never ran
+
 
 class Deploy(NamedTuple):
     """One deploy that was asked for."""

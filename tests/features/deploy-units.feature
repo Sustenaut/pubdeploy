@@ -60,6 +60,10 @@ Feature: A deploy block's units, each walked and journaled on its own
     When I check the workflow against the units
     Then there is no problem
 
+  Scenario: Each deploys line gives its directory, its unit and the variable that turns it on
+    When I read the deploys lines "k8s example; k8s-other example-other DEPLOY_OTHER; stray"
+    Then the lines are "k8s, example, " and "k8s-other, example-other, DEPLOY_OTHER"
+
   Scenario: A unit without its deploys line, and a line without its unit, are both named
     Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-third example-third"
     When I check the workflow against the units

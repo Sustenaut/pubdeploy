@@ -16,7 +16,9 @@ it, which checks it again; a need still found after its fulfil fails. Each walk 
 own process of the same pubdeploy, and not a call in this one, because a Stop acts on one
 need's walk at once: its signal (terminate), or SIGUSR1, which a walk takes as "its budget
 is what has elapsed" (walk.SHORTENED, one per process). A walk may take its need's budget
-and 60 s more: past that it is terminated, and the need fails.
+and 60 s more: past that it is terminated, and the need fails. It has 20 s then to clean up
+what it made, since the executor's pod, which may end with it, takes it along; after that it
+is killed.
 
 Every 5 s the executor reads the run again for a Stop (`stopping`) and the needs a person
 cancelled by name (`cancelled`). On a Stop, what has not started never starts (stopped),
@@ -68,6 +70,7 @@ FINAL = ("ready", "failed", "blocked", "stopped", "unknown")
 BLOCKING = ("failed", "blocked", "stopped")  # not unknown: a need after one is walked, and its walk says
 GRACE = 60.0  # what a need's walk may run past its budget before it is ended
 POLL = 5.0  # how often the run is read again, for a Stop and the cancels
+ENDING = 20.0  # how long a walk ended at its budget has to clean up, before it is killed
 SLICE = 0.2  # how often a walk is looked at, for its deadline
 TRIES = 5  # an engine call's attempts, each after a longer wait, when the engine does not answer
 # The operations a run may carry: each its command, from the operation's params.
@@ -152,6 +155,8 @@ class Proc(Protocol):
 
     def terminate(self) -> None: ...
 
+    def kill(self) -> None: ...
+
     def budget(self) -> None: ...
 
 
@@ -169,6 +174,9 @@ class Popen:  # pragma: no cover - a real walk's process; the suite's executor g
 
     def terminate(self) -> None:
         self.process.terminate()
+
+    def kill(self) -> None:
+        self.process.kill()
 
     def budget(self) -> None:
         self.process.send_signal(signal.SIGUSR1)
@@ -231,11 +239,12 @@ class Executor:
     def __init__(self, engine: Engine, root: Path, *, journal: str = "",
                  spawn: Callable[[list[str], Path, dict[str, str]], Proc] = Popen,
                  env: dict[str, str] | None = None, clock: Callable[[], float] = time.monotonic,
-                 poll: float = POLL, grace: float = GRACE, slice_: float = SLICE, log: Callable[[str], None] = print):
+                 poll: float = POLL, grace: float = GRACE, slice_: float = SLICE, ending: float = ENDING,
+                 log: Callable[[str], None] = print):
         self.engine, self.root, self.journal, self.spawn = engine, root, journal, spawn
         self.env = dict(os.environ if env is None else env)
         self.env.pop("PUBDEPLOY_RUN_TOKEN", None)  # a walk is never given the run's token
-        self.clock, self.poll, self.grace, self.slice, self.log = clock, poll, grace, slice_, log
+        self.clock, self.poll, self.grace, self.slice, self.ending, self.log = clock, poll, grace, slice_, ending, log
         self.lock = threading.Condition()
         self.needs: dict[str, Need] = {}
         self.walking: dict[str, Walking] = {}
@@ -413,6 +422,11 @@ class Executor:
                     break
                 if self.clock() >= walking.deadline:
                     walking.proc.terminate()
+                    last = self.clock() + self.ending
+                    while walking.proc.poll(self.slice) is None:
+                        if self.clock() >= last:
+                            walking.proc.kill()
+                            break
                     return "failed", f"it ran past its budget of {seconds:g} s and {self.grace:g} s more"
         finally:
             with self.lock:

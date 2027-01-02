@@ -201,11 +201,15 @@ class Rollout(Base):
                 if sha != held:
                     return Result("drift", f"{ctx.namespace} is held at {held[:7]}, and a deploy of {sha[:7]} came after the hold",
                                   fixable=False, fix=f"wait for the run that goes back, or start it again with -f commit={held}; {mended}")
-                how = "runs an older version" if state == "success" else f"was to go back, which is {state}"
+                how = ("runs an older version" if state == "success" else "was to go back, and that deploy never reached the server"
+                       if state == records.NOT_REACHED else f"was to go back, which is {state}")
                 return Result("drift", f"{ctx.namespace} {how}, {sha[:7]}, and is held there", fixable=False, fix=mended)
             if state == "in_progress":
                 return Result("unknown", f"the deploy of {sha[:7]} has not ended, or its end was not recorded",
                               fix=f"gh run list -R {ctx.slug} --workflow {workflow}")
+            if state == records.NOT_REACHED:
+                return Result("drift", f"the last deploy, of {sha[:7]}, never reached the server: {ctx.namespace} runs what it ran before",
+                              fix=f"gh run list -R {ctx.slug} --workflow {workflow}, and see why; then run it again")
             if state != "success":
                 return Result("drift", f"the last deploy, of {sha[:7]}, ended in {state}: what {ctx.namespace} runs is not known",
                               fix=f"gh run list -R {ctx.slug} --workflow {workflow}, and see why; then run it again")

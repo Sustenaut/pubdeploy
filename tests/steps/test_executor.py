@@ -71,10 +71,14 @@ class Proc:
                        "end": None, "budget": False}
         self.outcome = world.outcome(name, fulfil)
         self.ended: tuple[int, str, str] | None = None
+        self.cleaned_at: float | None = None
         world.walks.append(self.record)
 
     def poll(self, timeout: float):
         time.sleep(min(timeout, 0.01))
+        if self.cleaned_at is not None and time.monotonic() >= self.cleaned_at:
+            self.record["cleaned"] = True
+            self.ended = (-15, "", "")
         if self.ended is None:
             if self.outcome in ("ready", "missing", "unknown"):
                 if time.monotonic() - self.record["start"] >= 0.05:
@@ -93,7 +97,14 @@ class Proc:
         return self.ended
 
     def terminate(self):
-        self.ended = self.ended or (-15, "", "")
+        takes = self.world.cleaning.get(self.name)
+        if takes is None:
+            self.ended = self.ended or (-15, "", "")
+        else:
+            self.cleaned_at = time.monotonic() + takes
+
+    def kill(self):
+        self.record["killed"] = True
 
     def budget(self):
         self.record["budget"] = True
@@ -127,6 +138,7 @@ class World:
         self.states: dict[str, str] = {}
         self.seqs: dict[str, int] = {}
         self.seconds: dict[str, float] = {}
+        self.cleaning: dict[str, float] = {}  # how long a need's walk takes to end when told to
         self.state, self.parallel, self.stopping = "running", 4, False
         self.cancelled: set[str] = set()
         self.outcomes: dict[tuple[str, bool | None], str] = {}
@@ -337,6 +349,24 @@ def never(world, a):
     world.outcomes[(a, None)] = "never"
 
 
+@given(parsers.parse('the walk of "{a}" needs {seconds:g} s to clean up when it is ended'))
+def cleans_up(world, a, seconds):
+    world.outcomes[(a, None)] = "never"
+    world.cleaning[a] = seconds
+
+
+@then(parsers.parse('the walk of "{a}" had cleaned up, and was not killed'))
+def cleaned_up(world, a):
+    walk, = [w for w in world.walks if w["name"] == a]
+    assert walk.get("cleaned") and "killed" not in walk, walk
+
+
+@then(parsers.parse('the walk of "{a}" was killed'))
+def was_killed(world, a):
+    walk, = [w for w in world.walks if w["name"] == a]
+    assert walk.get("killed") and "cleaned" not in walk, walk
+
+
 @given("every walk waits until it is told to end")
 def waits(world):
     world.default = "wait"
@@ -357,7 +387,7 @@ def token_set(world):
 
 def walk(world, during=None):
     ex = world.ex = executor.Executor(world.engine, world_root(), spawn=world.spawn,
-                                      env=world.env or {"PATH": "/usr/bin"}, poll=0.03, grace=0.0, slice_=0.01,
+                                      env=world.env or {"PATH": "/usr/bin"}, poll=0.03, grace=0.0, ending=0.5, slice_=0.01,
                                       log=world.said.append)
     if during is not None:
         threading.Thread(target=during, daemon=True).start()

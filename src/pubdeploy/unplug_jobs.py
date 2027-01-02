@@ -32,8 +32,7 @@ import yaml
 from . import unplug
 from .config import confined
 
-# Not the service's own image, which may be what is broken: python:3.14-slim.
-IMAGE = "python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
+IMAGE: str = yaml.safe_load((Path(__file__).parent / "unplug-image.yaml").read_text(encoding="utf-8"))["image"]
 EXITS = {"as expected": 0, "not as expected": 1}
 
 
