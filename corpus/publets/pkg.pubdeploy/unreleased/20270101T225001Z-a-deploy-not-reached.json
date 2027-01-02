@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "`deploy.rollout` says when the last deploy never reached the server, and that the unit runs what it ran before, rather than that what it runs is not known"
-}

@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`units.deploy_lines` gives each line of a workflow's `deploys` with its directory, its unit and the variable that turns it on"
-}
