@@ -42,6 +42,7 @@ from typing import Any
 import yaml
 
 from . import records, units
+from .config import confined
 
 KEPT = 5
 DAYS = 7
@@ -149,7 +150,7 @@ def base_image(dockerfile: str) -> str | None:
 
 def load(path: Path) -> dict[str, Any]:
     try:
-        scan = json.loads(path.read_text(encoding="utf-8"))
+        scan = json.loads(confined(path, "the scan").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise Wrong(f"{path} can't be read: {e}") from e
     # A scan that lists no system package says nothing about one, so it can't say all is well.
@@ -276,11 +277,11 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "scanner":
         print(SCANNER)
     elif args.command == "call":
-        print(json.dumps(own_call(args.root, args.image)))
+        print(json.dumps(own_call(confined(args.root, "the commit's folder"), args.image)))
     elif args.command == "base":
-        print(base_image(args.dockerfile.read_text(encoding="utf-8")) or "")
+        print(base_image(confined(args.dockerfile, "the Dockerfile").read_text(encoding="utf-8")) or "")
     elif args.command == "judge":
-        base = interpreters(args.base.read_text(encoding="utf-8").splitlines()) if args.base else {}
+        base = interpreters(confined(args.base, "the base's environment").read_text(encoding="utf-8").splitlines()) if args.base else {}
         print("\n".join(reasons(load(args.scan), base)))
     else:
         wrong, said, fixed = compare(load(args.before), load(args.after))
