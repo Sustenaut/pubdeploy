@@ -663,6 +663,7 @@ jobs:
           BACK: ${{ matrix.id }}
           AGAIN: ${{ steps.gate.outputs.again }}
           CHOSEN: ${{ inputs.digest != '' }}
+          PATCH: ${{ inputs.patch }}
           ENDS: ${{ needs.ready.outputs.ends }}
         run: |
           id=$BACK
@@ -673,7 +674,8 @@ jobs:
               '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
                 payload: ({unit: $unit, commit: $sha, digest: $digest, run: $run, attempt: $attempt}
                   + if $back then {hold: true, asked: $back} else {} end
-                  + if $back and env.CHOSEN == "true" then {chosen: true} else {} end + if $ends then {ends: $ends} else {} end),
+                  + if $back and env.CHOSEN == "true" then {chosen: true} else {} end
+                  + if env.PATCH == "true" then {patch: true} else {} end + if $ends then {ends: $ends} else {} end),
                 description: ($sha[:7] + " to " + $unit)}' |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
           fi

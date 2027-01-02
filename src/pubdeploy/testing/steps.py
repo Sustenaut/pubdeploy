@@ -1145,6 +1145,23 @@ def calls_k8s_patch(world, file, image, deploys, on):
         f"    with:\n      image: {image}\n      deploys: |\n{lines}")
 
 
+@given(parsers.parse('it takes "{takes}" by hand and passes on "{passes}"'))
+def takes_by_hand(world, takes, passes):
+    path = world.root / ".github" / "workflows" / "deploy.yml"
+    found = yaml.safe_load(path.read_text())
+    found["on"] = {**(found.pop("on", None) or found.pop(True)),
+                   "workflow_dispatch": {"inputs": {name: {"default": ""} for name in takes.split(", ")}}}
+    for job in found["jobs"].values():
+        job["with"] |= {name: f"${{{{ inputs.{name} || '' }}}}" for name in passes.split(", ")}
+    path.write_text(yaml.safe_dump(found))
+
+
+@given(parsers.parse('it deploys with "{workflow}"'))
+def patch_deploys_with(world, workflow):
+    with (world.root / ".github" / "workflows" / "patch.yml").open("a") as f:
+        f.write(f"      workflow: {workflow}\n")
+
+
 @given(parsers.parse('the unit "{unit}" is from "{source}"'))
 def unit_from(world, unit, source):
     world.block["units"][unit]["from"] = source

@@ -7,6 +7,8 @@ whether what was built may take their place. k8s-patch.yml runs it every night.
     pubdeploy patch base DOCKERFILE
     pubdeploy patch judge SCAN [--base ENV]
     pubdeploy patch compare BEFORE AFTER
+    pubdeploy patch left SCAN
+    pubdeploy patch deploy --repo OWNER/NAME --deploys LINES --workflow FILE --versions JSON --looked DIR --report FILE
 
 `plan` prints, as JSON, the versions to look at: what each unit runs, and the versions kept
 for going back (the last KEPT that ran, and the last of each of the past DAYS days), none
@@ -15,7 +17,9 @@ prints what a commit's own workflow gave of `check` and `build-args`. `base` pri
 image a Dockerfile's last stage starts from. `judge` prints why an image should be built
 again, one reason a line, and nothing when it is fine. `compare` says what building it
 again changed, and exits 1 when the new image may not take the old one's place, 3 when it
-fixed nothing, so the old one stays.
+fixed nothing, so the old one stays. `left` prints the packages that still have a fix to take,
+each with the day it was announced, as JSON. `deploy` gives the units the patched images of
+what they run, and writes what went wrong or waits (patched.py).
 
 SCAN, BEFORE and AFTER are OSV-Scanner's JSON of an image, with --all-packages. ENV is the
 environment of the image `base` named, one NAME=value a line.
@@ -32,8 +36,10 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -41,7 +47,7 @@ from typing import Any
 
 import yaml
 
-from . import records, units
+from . import patched, records, units
 from .config import confined
 
 KEPT = 5
@@ -286,6 +292,17 @@ def main(argv: list[str]) -> int:
     p = commands.add_parser("compare", help="whether the image built again may take the old one's place")
     p.add_argument("before", type=Path, metavar="BEFORE")
     p.add_argument("after", type=Path, metavar="AFTER")
+    p = commands.add_parser("left", help="the packages that still have a fix to take, each with its day, as JSON")
+    p.add_argument("scan", type=Path, metavar="SCAN")
+    p = commands.add_parser("deploy", help="give the units the patched images of what they run")
+    p.add_argument("--repo", required=True, metavar="OWNER/NAME")
+    p.add_argument("--deploys", required=True, metavar="LINES", help="as for plan; the variables are in VARS, as JSON")
+    p.add_argument("--record", default="main")
+    p.add_argument("--branch", default="main")
+    p.add_argument("--workflow", required=True, metavar="FILE", help="the workflow that deploys, such as deploy.yml")
+    p.add_argument("--versions", required=True, metavar="JSON", help="what plan printed")
+    p.add_argument("--looked", type=Path, required=True, metavar="DIR", help="what was found of each version, a JSON file each")
+    p.add_argument("--report", type=Path, required=True, metavar="FILE")
     args = parser.parse_args(argv)
     try:
         return run(args)
@@ -312,6 +329,19 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "judge":
         base = interpreters(confined(args.base, "the base's environment").read_text(encoding="utf-8").splitlines()) if args.base else {}
         print("\n".join(reasons(load(args.scan), base)))
+    elif args.command == "left":
+        scan = load(args.scan)
+        print(json.dumps(known_since(scan, fixable(scan))))
+    elif args.command == "deploy":
+        from .github import api, github_caller  # noqa: PLC0415
+        night = patched.Night(api(github_caller()), args.repo, args.record, args.branch, args.workflow,
+                              dt.datetime.now(dt.timezone.utc), time.sleep, print)
+        lines = patched.units(night, patched.on(args.deploys, json.loads(os.environ.get("VARS") or "{}")),
+                              json.loads(args.versions), patched.looked(args.looked))
+        confined(args.report, "the report").write_text(patched.report(lines), encoding="utf-8")
+        for one in lines:
+            print(f"::{'error' if one['state'] == 'failed' else 'warning'}::{one['unit']}: {one['text']} {one['url']}".rstrip())
+        return 1 if any(one["state"] == "failed" for one in lines) else 0
     else:
         wrong, said, fixed = compare(load(args.before), load(args.after))
         print("\n".join(said))

@@ -14,7 +14,7 @@ and making it; and the checks a deploy to Kubernetes runs.
                                          convergence engine (the run's token: PUBDEPLOY_RUN_TOKEN)
     pubdeploy types                      every need type, and its keys
     pubdeploy k8s preflight|diagnose     before an apply, and after a failed rollout
-    pubdeploy patch plan|scanner|call|base|judge|compare
+    pubdeploy patch plan|scanner|call|base|judge|compare|left|deploy
                                          which images to build again for security
     pubdeploy unplug check|render|follow
                                          an unplug experiment on a staging service

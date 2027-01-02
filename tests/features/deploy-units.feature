@@ -108,7 +108,7 @@ Feature: A deploy block's units, each walked and journaled on its own
     When I check the workflow against the units
     Then the only problem starts "deploy: image.yml builds the image of each commit on main"
 
-  Scenario Outline: A patch.yml gives what the deploy workflow gives, and runs every night: <why>
+  Scenario Outline: A patch.yml gives what the deploy workflow gives, and can be started: <why>
     Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other"
     And "<file>" calls k8s-patch.yml for the image "<image>" deploying "<deploys>", on "<on>"
     When I check the workflow against the units
@@ -119,8 +119,24 @@ Feature: A deploy block's units, each walked and journaled on its own
       | it does                  | patch.yml | ghcr.io/example-org/example | k8s-other example-other; k8s example   | { schedule: [x], workflow_dispatch: {} }  | there is no problem |
       | another image            | patch.yml | ghcr.io/example-org/other   | k8s-other example-other; k8s example   | { schedule: [x], workflow_dispatch: {} }  | the only problem starts "deploy: patch.yml builds the image 'ghcr.io/example-org/other', and deploy.yml deploys no such image" |
       | a unit is left out       | patch.yml | ghcr.io/example-org/example | k8s example                            | { schedule: [x], workflow_dispatch: {} }  | the only problem starts "deploy: patch.yml and deploy.yml give different deploys lines" |
-      | never by itself          | patch.yml | ghcr.io/example-org/example | k8s-other example-other; k8s example   | { workflow_dispatch: {} }                 | the only problem starts "deploy: patch.yml runs every night and by hand" |
+      | what starts it is elsewhere | patch.yml | ghcr.io/example-org/example | k8s-other example-other; k8s example | { workflow_dispatch: {} }               | there is no problem |
+      | nothing but the clock    | patch.yml | ghcr.io/example-org/example | k8s-other example-other; k8s example   | { schedule: [x] }                         | the only problem starts "deploy: patch.yml is started by hand, or by what starts the night's runs" |
       | a name nobody looks for  | night.yml | ghcr.io/example-org/example | k8s-other example-other; k8s example   | { schedule: [x], workflow_dispatch: {} }  | the only problem starts "deploy: night.yml calls k8s-patch.yml, and no image is taken from it: name it patch.yml" |
+
+  Scenario Outline: A patch.yml that deploys names a workflow that takes what it gives: <why>
+    Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other"
+    And it takes "<takes>" by hand and passes on "<passes>"
+    And "patch.yml" calls k8s-patch.yml for the image "ghcr.io/example-org/example" deploying "k8s-other example-other; k8s example", on "{ workflow_dispatch: {} }"
+    And it deploys with "<workflow>"
+    When I check the workflow against the units
+    Then <problem>
+
+    Examples:
+      | why                       | takes                 | passes                | workflow   | problem |
+      | it does                   | commit, digest, patch | commit, digest, patch | deploy.yml | there is no problem |
+      | an input is not there     | commit, digest        | commit, digest, patch | deploy.yml | the only problem starts "deploy: patch.yml deploys with deploy.yml, which must take commit, digest and patch" |
+      | an input leads nowhere    | commit, digest, patch | commit                | deploy.yml | the only problem starts "deploy: patch.yml deploys with deploy.yml, which must take commit, digest and patch" |
+      | another workflow is named | commit, digest, patch | commit, digest, patch | other.yml  | the only problem starts "deploy: patch.yml deploys with other.yml, and deploy.yml is what deploys" |
 
   Scenario: A unit from release is a deploys line of the release workflow, not of the deploy workflow
     Given the unit "other" is from "release"
