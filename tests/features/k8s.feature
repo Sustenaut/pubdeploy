@@ -347,3 +347,128 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When I parse the workflow "k8s-deploy.yml"
     Then a run with a commit skips ready and build, and deploys what back found
     And no waiting run of a unit takes another's place
+
+  Scenario: Going back can name the image, where a version has more than one
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And the commit was deployed to "example" with the digest "sha256:{b}", which ended in "success"
+    When the units "k8s example" go back to the commit
+    Then the units to deploy are "example with sha256:{b} as 7"
+    And the hold says its image was not chosen
+
+  Scenario: Going back from the patched image to the one it was built from
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And the commit was deployed to "example" with the digest "sha256:{b}", which ended in "success"
+    When the units "k8s example" go back to the commit, with the digest "sha256:{a}"
+    Then it succeeds
+    And the units to deploy are "example with sha256:{a} as 7"
+    And the hold says its image was chosen
+
+  Scenario: Going back to an image that ran asks nothing of patch.yml
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And the commit was deployed to "example" with the digest "sha256:{b}", which ended in "success"
+    And "patch.yml", run on "main" by "schedule", built "sha256:{b}" of the commit
+    And what patch.yml's runs kept can't be downloaded
+    When the units "k8s example" go back to the commit, with the digest "sha256:{a}"
+    Then it succeeds
+    And the units to deploy are "example with sha256:{a} as 7"
+
+  Scenario: An image only patch.yml could vouch for is refused when its run can't be read
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And "patch.yml", run on "main" by "schedule", built "sha256:{b}" of the commit
+    And what patch.yml's runs kept can't be downloaded
+    When the units "k8s example" go back to the commit, with the digest "sha256:{b}"
+    Then it fails
+    And it prints "could not be read"
+
+  Scenario: Going back to a version by the patched image nobody has run yet
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And "patch.yml", run on "main" by "schedule", built "sha256:{b}" of the commit
+    When the units "k8s example" go back to the commit, with the digest "sha256:{b}"
+    Then it succeeds
+    And the units to deploy are "example with sha256:{b} as 7"
+
+  Scenario Outline: An image nobody vouches for is refused: <why>
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "<ended>"
+    And "<file>", run on "<branch>" by "<event>", built "sha256:{b}" of the commit
+    When the units "k8s example" <do>, with the digest "<digest>"
+    Then it fails
+    And it prints "<said>"
+    And GitHub was given nothing
+
+    Examples:
+      | why                               | ended   | file      | branch | event             | do                                | digest     | said                            |
+      | another workflow built it         | success | other.yml | main   | schedule          | go back to the commit             | sha256:{b} | and patch.yml built none such   |
+      | another branch's run built it     | success | patch.yml | other  | workflow_dispatch | go back to the commit             | sha256:{b} | and patch.yml built none such   |
+      | a push started the run            | success | patch.yml | main   | push              | go back to the commit             | sha256:{b} | and patch.yml built none such   |
+      | the version never worked there    | failure | patch.yml | main   | schedule          | go back to the commit             | sha256:{b} | has no deploy of                |
+      | it is no digest                   | success | patch.yml | main   | schedule          | go back to the commit             | latest     | is not sha256: and 64           |
+      | a patch is none of patch.yml's    | success | other.yml | main   | schedule          | get the patched image of the commit | sha256:{b} | patch.yml built no            |
+      | a patch is an image that ran      | success | patch.yml | main   | schedule          | get the patched image of the commit | sha256:{a} | patch.yml built no            |
+      | a patch names no image            | success | patch.yml | main   | schedule          | get the patched image of the commit |            | give the digest                 |
+
+  Scenario: A patched image is looked up like a going back, and holds nothing
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And "patch.yml", run on "main" by "workflow_dispatch", built "sha256:{b}" of the commit
+    When the units "k8s-two two; k8s example" get the patched image of the commit, with the digest "sha256:{b}"
+    Then it succeeds
+    And it prints "two never ran"
+    And the units to patch are "example" with "sha256:{b}", and nothing is recorded yet
+
+  Scenario: A unit that runs the version gets its patched image
+    Given "example" was deployed so, oldest first
+      | commit  | digest     | days ago | ended    | as       |
+      | another | sha256:{b} | 9        | success  | a deploy |
+      | it      | sha256:{a} | 2        | success  | a deploy |
+      | another | sha256:{b} | 1        | inactive | a deploy |
+    When the deploy gate runs for the patched image
+    Then it succeeds
+    And the gate deploys, to put "sha256:{a}" back if that fails
+
+  Scenario: A unit held at the version gets its patched image too, and its render is not stopped
+    Given "example" was deployed so, oldest first
+      | commit | digest     | days ago | ended   | as     |
+      | it     | sha256:{a} | 2        | success | a hold |
+    When the deploy gate runs for the patched image
+    Then the gate deploys, to put "sha256:{a}" back if that fails
+    When a render of the patched image asks whether its run is stopped
+    Then the exit code is 1
+
+  Scenario Outline: A patched image does not go out: <why>
+    Given "example" was deployed so, oldest first
+      | commit     | digest     | days ago | ended     | as      |
+      | <before>   | sha256:{a} | 3        | success   | <first> |
+      | <commit>   | <digest>   | <days>   | <ended>   | <as>    |
+    When the deploy gate runs for the patched image
+    Then it succeeds
+    And it prints "<said>"
+    And the gate does not deploy
+
+    Examples:
+      | why                                 | before  | first    | commit  | digest     | days | ended       | as            | said                                     |
+      | a merge came first                  | it      | a deploy | another | sha256:{a} | 1    | success     | a deploy      | it runs                                  |
+      | the last deploy failed              | it      | a deploy | it      | sha256:{a} | 1    | failure     | a deploy      | what it runs is not known                |
+      | a rollback waits                    | it      | a deploy | another | sha256:{a} | 1    | in_progress | a hold        | is held there                            |
+      | it is held at another version       | another | a hold   | it      | sha256:{a} | 1    | success     | a deploy      | is held there                            |
+      | it runs that image                  | it      | a deploy | it      | sha256:{b} | 1    | success     | a deploy      | it runs that image already               |
+      | it was deployed since               | it      | a deploy | it      | sha256:{a} | -1   | success     | a deploy      | it was deployed since                    |
+      | a person chose the image            | it      | a deploy | it      | sha256:{a} | 1    | success     | a chosen hold | was chosen by its digest                 |
+      | one of it failed this week          | it      | a deploy | it      | sha256:{a} | 1    | success     | a put back    | failed there in the past week            |
+
+  Scenario: A patched image may be tried again a week after one failed
+    Given "example" was deployed so, oldest first
+      | commit | digest     | days ago | ended   | as         |
+      | it     | sha256:{a} | 8        | success | a put back |
+    When the deploy gate runs for the patched image
+    Then the gate deploys, to put "sha256:{a}" back if that fails
+
+  Scenario: When a patched image fails, the earlier one is put back in the same run
+    When the patched image's deploy failed and the earlier one is put back
+    Then it succeeds
+    And the manifests have the earlier image, and GitHub was given a record of it that undoes 6 and holds nothing
+    When I parse the workflow "k8s-deploy.yml"
+    Then a patched image that failed is marked before the earlier one is recorded, deployed and marked, and only then
+
+  Scenario: A digest without its commit deploys nothing, rather than main
+    When ready runs for the commit, given the digest "sha256:{a}"
+    Then it fails
+    And it prints "digest and patch go with a commit"

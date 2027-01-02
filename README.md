@@ -203,7 +203,7 @@ jobs:
   version must be too: the next merge moves those, through its checks. A fix the system has
   and today's base doesn't yet has to wait for the base; the run's summary says since when
   it is known.
-- It deploys nothing yet. The image gets a tag of its own, `patched-<commit>-<run>-<attempt>`, and
+- It deploys nothing yet (k8s-deploy.yml can, below). The image gets a tag of its own, `patched-<commit>-<run>-<attempt>`, and
   its digest is in the run's artifact `patched-<image>-<commit>`, for 90 days. The next night
   goes on from that image.
 - The run fails when the version that runs could not be patched. For one that is only kept,
@@ -211,6 +211,30 @@ jobs:
 - It gives the same `image`, `deploys`, `check` and `build-args` as the call of
   k8s-deploy.yml; `pubrules sync --check` fails when they differ.
 - Versions deployed from a release (k8s-deploy-release.yml) are not looked at.
+
+**A version with more than one image.** Once an image is built again, a commit has two. With
+two more inputs the deploy workflow can take either:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      digest: { description: 'With commit: the image, as sha256:...', type: string, default: '' }
+      patch: { description: The digest is a patched image of what runs now, type: boolean, default: false }
+...
+      digest: ${{ inputs.digest || '' }}
+      patch: ${{ inputs.patch || false }}
+```
+
+- `commit` with `digest` goes back to that very image, such as the one a patched image was
+  built from. It must have run there before, or be one that `patch.yml` built on the default
+  branch. The hold says that the image was chosen, and then no patched image takes its place.
+- `patch` with both deploys the patched image of what a unit runs now. It holds nothing, and a
+  hold of that version stays. A unit that has moved on, was deployed since the image was
+  built, or saw a patched image of the commit fail in the past week keeps what it has, and the run says why.
+- When the patched image's deploy fails, the image that ran is deployed again in the same run.
+  Both are on record, the second with the first's id in `undoes`, and the run fails. A run
+  someone cancels tries that too, but GitHub may end it first: then look at what the unit runs.
 
 `push: { branches: [main] }` still works in place of `workflow_run`: `ready`
 then holds a runner while it waits for CI. Either way the caller grants
