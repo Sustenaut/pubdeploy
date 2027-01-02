@@ -1,0 +1,273 @@
+# Looks every night at the images a service runs and those kept for going back, and builds
+# again, on today's base and with today's system packages, each one that has a hole with a
+# fix (README, "Images patched every night"). The caller's file is patch.yml:
+#
+#   on:
+#     schedule: [{ cron: '40 4 * * *' }]
+#     workflow_dispatch: {}
+#   permissions: { actions: read, contents: read, deployments: read, packages: write }
+#   jobs:
+#     patch:
+#       uses: Sustenaut/pubdeploy/.github/workflows/k8s-patch.yml@<commit> # vX.Y.Z
+#       with:
+#         image: ghcr.io/example/example-app
+#         deploys: k8s example
+#         check: docker run --rm "$IMAGE" python -c 'import example.main'
+#
+# It gives the same image, deploys, check and build-args as the call of k8s-deploy.yml.
+#
+# It deploys nothing. What it built is pushed with a tag of its own, never the commit's, and
+# its digest is kept in the run's artifact patched-<image>-<commit>. Only that says the
+# image may be deployed, and only when the run is patch.yml's, on the default branch, started
+# by its schedule or by hand: any branch's workflow can push a tag.
+#
+# The source is the version's commit, so its code is the same, and so must its own Python
+# and npm packages be, or the new image is not kept. A version that runs nowhere and can't
+# be patched is a warning; one that runs fails the run.
+name: k8s-patch
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: The image, without a tag, as k8s-deploy.yml is given it.
+        type: string
+        required: true
+      deploys:
+        description: The units, as k8s-deploy.yml is given them.
+        type: string
+        required: true
+      check:
+        description: The command that checks an image, in IMAGE. A commit whose own workflow has one without an expression is checked with that.
+        type: string
+        default: ''
+      build-args:
+        description: Build arguments, one NAME=value per line; a commit's own, as for check.
+        type: string
+        default: ''
+      record:
+        description: The environment the deploys are recorded in, as k8s-deploy.yml is given it.
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+    steps:
+      - name: Refuse what nobody would take an image from
+        env:
+          EVENT: ${{ github.event_name }}
+          FILE: ${{ github.workflow_ref }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$EVENT" == schedule || "$EVENT" == workflow_dispatch ]] || fail "images are patched on a schedule or by hand, not on $EVENT"
+          [[ "$FILE" == "$REPO/.github/workflows/patch.yml@refs/heads/$BRANCH" ]] || fail "images are patched by patch.yml on $BRANCH, not by $FILE"
+          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9._/-]*$ ]] || fail "image: '$IMAGE' is not an image name in lower case, without a tag"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: 0.12.18, enable-cache: false }
+
+      - name: Which versions are looked at
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          DEPLOYS: ${{ inputs.deploys }}
+          RECORD: ${{ inputs.record }}
+        run: |
+          versions=$(./pubdeploy patch plan --repo "$REPO" --branch "$BRANCH" --record "$RECORD" --deploys "$DEPLOYS")
+          jq . <<<"$versions"
+          echo "versions=$(jq -c . <<<"$versions")" >> "$GITHUB_OUTPUT"
+
+  patch:
+    name: patch ${{ matrix.commit }}
+    needs: plan
+    if: needs.plan.outputs.versions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: ${{ !matrix.running }}
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 3  # the night's other runs need runners too
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.versions) }}
+    env:
+      NAME: ${{ inputs.image }}
+      COMMIT: ${{ matrix.commit }}
+      SCANS: ${{ github.workspace }}/scans
+    steps:
+      # The tool is the default branch's; the version's own commit may have none.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ matrix.commit }}', path: version, persist-credentials: false }
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: 0.12.18, enable-cache: false }
+
+      # An earlier night's, when it is newer than the last deploy of the commit that worked.
+      - name: Which image of it
+        id: old
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          DIGEST: ${{ matrix.digest }}
+          AT: ${{ matrix.at }}
+        run: |
+          set -o pipefail  # GitHub's shell leaves it off
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          kept="patched-${NAME##*/}-$COMMIT"
+          runs=$(gh api "repos/$REPO/actions/artifacts?name=$kept&per_page=100" --jq '
+            [.artifacts[] | select((.expired | not) and .created_at > env.AT and .workflow_run.head_branch == env.BRANCH
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | reverse | .[].workflow_run.id')
+          for run in $runs; do
+            by=$(gh api "repos/$REPO/actions/runs/$run" --jq '"\(.path | split("@")[0]) \(.event)"')
+            [[ "$by" =~ ^\.github/workflows/patch\.yml\ (schedule|workflow_dispatch)$ ]] || continue
+            rm -rf "$RUNNER_TEMP/kept"
+            gh run download "$run" -R "$REPO" -n "$kept" -D "$RUNNER_TEMP/kept"
+            read -r digest < "$RUNNER_TEMP/kept/digest"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::run $run kept '$digest', which is no digest"; exit 1; }
+            docker manifest inspect "$NAME@$digest" >/dev/null || { echo "::warning::the image run $run kept is gone: $NAME@$digest"; continue; }
+            echo "Run $run patched it already."
+            DIGEST=$digest
+            break
+          done
+          { echo "digest=$DIGEST"; echo "scope=${NAME##*/}"; } >> "$GITHUB_OUTPUT"
+
+      - name: Scan it
+        id: judge
+        env:
+          OLD: ${{ inputs.image }}@${{ steps.old.outputs.digest }}
+          CHECK: ${{ inputs.check }}
+          BUILD_ARGS: ${{ inputs.build-args }}
+        run: |
+          set -o pipefail
+          mkdir -p "$SCANS"
+          cat > "$SCANS/scan" <<'EOF'
+          #!/usr/bin/env bash
+          # scan IMAGE OUT. The scanner ends 0 when it finds nothing and 1 when it finds holes.
+          set -euo pipefail
+          tar=$(mktemp -p "$RUNNER_TEMP" image-XXXXXX.tar)
+          trap 'rm -f "$tar"' EXIT
+          docker save "$1" -o "$tar"
+          chmod 644 "$tar"
+          code=0
+          docker run --rm -v "$tar:/image.tar:ro" "$(./pubdeploy patch scanner)" \
+            scan image --archive /image.tar --all-packages --format json > "$2" || code=$?
+          (( code <= 1 )) || { echo "::error::the scanner could not read $1 (it ended $code)"; exit 1; }
+          EOF
+          chmod +x "$SCANS/scan"
+          docker pull -q "$OLD"
+          docker logout ghcr.io  # what is built and checked next needs no token
+          "$SCANS/scan" "$OLD" "$SCANS/before.json"
+
+          touch "$SCANS/base"
+          base=$(./pubdeploy patch base version/Dockerfile)
+          if [[ -n "$base" ]]; then
+            docker pull -q "$base"
+            docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$base" > "$SCANS/base"
+          else
+            echo "::warning::what version/Dockerfile starts from can't be told: a newer Python or Node is not seen"
+          fi
+          reasons=$(./pubdeploy patch judge "$SCANS/before.json" --base "$SCANS/base")
+          if [[ -z "$reasons" ]]; then
+            echo "$COMMIT: nothing to fix" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          { echo "**$COMMIT** is built again:"; sed 's/^/- /' <<<"$reasons"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # The commit's own check and build-args: today's may ask for what it had not yet.
+          given=$(./pubdeploy patch call version --image "$NAME")
+          if [[ "$given" != null ]]; then
+            CHECK=$(jq -r .check <<<"$given") BUILD_ARGS=$(jq -r '."build-args"' <<<"$given")
+          fi
+          end="end-$(openssl rand -hex 8)"
+          {
+            echo "patch=true"
+            printf '%s\n' "check<<$end" "$CHECK" "$end" "build-args<<$end" "$BUILD_ARGS" "$end"
+          } >> "$GITHUB_OUTPUT"
+
+      # Without the cache, whose layers hold the old packages. The running version's fills it
+      # again, or the next merge would bring those back; the others have one of their own.
+      - name: Build it again
+        if: steps.judge.outputs.patch == 'true'
+        uses: Sustenaut/pubhost/actions/docker-build@51bb361ab4fca81c22b99b8299fbbbf09bf8875f # v0.5.1
+        with:
+          tags: patched:new
+          scope: ${{ steps.old.outputs.scope }}${{ !matrix.running && '-kept' || '' }}
+          context: version
+          build-args: ${{ steps.judge.outputs.build-args }}
+          no-cache: 'true'
+
+      - name: Check it
+        if: steps.judge.outputs.patch == 'true'
+        working-directory: version
+        env:
+          IMAGE: patched:new
+          CHECK: ${{ steps.judge.outputs.check }}
+        run: |
+          printf '%s\n' "$CHECK" > "$RUNNER_TEMP/check"
+          bash -e "$RUNNER_TEMP/check"
+
+      # 3: it fixed nothing, as when the system has the fix and today's base doesn't yet.
+      - name: Compare the two
+        id: compare
+        if: steps.judge.outputs.patch == 'true'
+        run: |
+          "$SCANS/scan" patched:new "$SCANS/after.json"
+          code=0
+          ./pubdeploy patch compare "$SCANS/before.json" "$SCANS/after.json" > "$SCANS/said" 2> "$SCANS/wrong" || code=$?
+          sed 's/^/- /' "$SCANS/said" | tee -a "$GITHUB_STEP_SUMMARY"
+          case $code in
+            0) echo "keep=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "- the old image stays" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *) sed 's/^pubdeploy: /::error::/' "$SCANS/wrong"; exit 1 ;;
+          esac
+
+      - name: Push it
+        if: steps.compare.outputs.keep == 'true'
+        env:
+          IMAGE: ${{ inputs.image }}:patched-${{ matrix.commit }}-${{ github.run_id }}-${{ github.run_attempt }}
+          OLD: ${{ steps.old.outputs.digest }}
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          docker tag patched:new "$IMAGE"
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$IMAGE"
+          digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE" |
+            sed -n "s|^${IMAGE%:*}@||p" | head -n 1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::$IMAGE was pushed, and has no digest: '$digest'"; exit 1; }
+          printf '%s\n' "$digest" "$OLD" > "$RUNNER_TEMP/digest"
+          echo "- kept as $IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the digest
+        if: steps.compare.outputs.keep == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: patched-${{ steps.old.outputs.scope }}-${{ matrix.commit }}
+          path: ${{ runner.temp }}/digest
+          overwrite: true
+          retention-days: 90

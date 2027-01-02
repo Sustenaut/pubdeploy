@@ -31,6 +31,8 @@
         ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
         ".github/workflows/k8s-image.yml",
+        ".github/workflows/k8s-patch.yml",
+        "src/pubdeploy/scanner-image.yaml",
         "src/pubdeploy/units.py"
       ],
       "mode": "required"
@@ -41,6 +43,7 @@
         ".github/workflows/deploy-check.yml",
         ".github/workflows/k8s-deploy-release.yml",
         ".github/workflows/k8s-deploy.yml",
+        ".github/workflows/k8s-patch.yml",
         ".github/workflows/k8s-unplug.yml",
         ".github/workflows/wheel.yml",
         "src/pubdeploy/"

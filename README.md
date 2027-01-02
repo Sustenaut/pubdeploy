@@ -175,6 +175,43 @@ jobs:
 - Without such a run, or when it failed or its image is gone, `build` builds the image
   as before. So does a deploy by hand, since a variable among the build arguments may have changed.
 
+**Images patched every night.** An image keeps the holes it was built with. With a third workflow,
+`.github/workflows/patch.yml`, by that name, those a service needs are looked at every night:
+
+```yaml
+on:
+  schedule: [{ cron: '40 4 * * *' }]
+  workflow_dispatch: {}
+permissions: { actions: read, contents: read, deployments: read, packages: write }
+jobs:
+  patch:
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-patch.yml@<commit> # vX.Y.Z
+    with:
+      image: ghcr.io/example/example-app
+      deploys: k8s example
+      check: docker run --rm "$IMAGE" python -c 'import example.main'
+```
+
+- It looks at the version each unit runs, the last 5 that ran, and the last of each of the
+  past 7 days, by the deploy records, and at none from before `go_back`.
+- OSV-Scanner reads each image. One is built again when a system package has a hole that its
+  own release has a fix for, or when today's base has a newer Python or Node.
+- It is built from the version's own commit, without the cache, and checked with the `check`
+  of that commit's workflow (today's, where an expression is in it).
+- The new image is kept only when something was fixed and the service's own Python and npm
+  packages are the same. The system's release (Debian 13), Python's minor and Node's major
+  version must be too: the next merge moves those, through its checks. A fix the system has
+  and today's base doesn't yet has to wait for the base; the run's summary says since when
+  it is known.
+- It deploys nothing yet. The image gets a tag of its own, `patched-<commit>-<run>-<attempt>`, and
+  its digest is in the run's artifact `patched-<image>-<commit>`, for 90 days. The next night
+  goes on from that image.
+- The run fails when the version that runs could not be patched. For one that is only kept,
+  its job says so and the run passes.
+- It gives the same `image`, `deploys`, `check` and `build-args` as the call of
+  k8s-deploy.yml; `pubrules sync --check` fails when they differ.
+- Versions deployed from a release (k8s-deploy-release.yml) are not looked at.
+
 `push: { branches: [main] }` still works in place of `workflow_run`: `ready`
 then holds a runner while it waits for CI. Either way the caller grants
 `actions: read`, with which `ready` reads the commit's runs.
