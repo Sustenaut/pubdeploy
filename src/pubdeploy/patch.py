@@ -15,8 +15,8 @@ for going back (the last KEPT that ran, and the last of each of the past DAYS da
 from before the deploy block's `go_back`. `scanner` prints the scanner's image. `call`
 prints what a commit's own workflow gave of `check` and `build-args`. `base` prints the
 image a Dockerfile's last stage starts from. `judge` prints why an image should be built
-again, one reason a line, and nothing when it is fine. `compare` says what building it
-again changed, and exits 1 when the new image may not take the old one's place, 3 when it
+again, one reason a line, and nothing when it is fine; on stderr it says what the scan saw.
+`compare` says what building it again changed, and exits 1 when the new image may not take the old one's place, 3 when it
 fixed nothing, so the old one stays. `left` prints the packages that still have a fix to take,
 each with the day it was announced, as JSON. `deploy` gives the units the patched images of
 what they run, and writes what went wrong or waits (patched.py).
@@ -184,6 +184,14 @@ def fixable(scan: dict[str, Any]) -> dict[tuple[str, str], str]:
     return out
 
 
+def seen(scan: dict[str, Any]) -> str:
+    """What the scan saw of the system, so that a night with nothing to fix can be checked."""
+    packages = [found for result in filter(_system, scan["results"]) for found in result["packages"]]
+    holes = {(found["package"]["name"], hole["id"]) for found in packages for hole in found.get("vulnerabilities") or []}
+    fixed = len(fixable(scan))
+    return f"system packages: {len(packages)}, holes with a fix: {fixed}, without one: {len(holes) - fixed}"
+
+
 def known_since(scan: dict[str, Any], left: Iterable[tuple[str, str]]) -> dict[str, str]:
     """Each package with a fix to take, to the day the oldest of them was announced: that of
     the system's own advisory where it has one, else the hole's."""
@@ -329,7 +337,9 @@ def run(args: argparse.Namespace) -> int:
         print(base_image(confined(args.dockerfile, "the Dockerfile").read_text(encoding="utf-8")) or "")
     elif args.command == "judge":
         base = interpreters(confined(args.base, "the base's environment").read_text(encoding="utf-8").splitlines()) if args.base else {}
-        print("\n".join(reasons(load(args.scan), base)))
+        scan = load(args.scan)
+        print(seen(scan), file=sys.stderr)  # the workflow reads the reasons from stdout
+        print("\n".join(reasons(scan, base)))
     elif args.command == "left":
         scan = load(args.scan)
         print(json.dumps(known_since(scan, fixable(scan))))
