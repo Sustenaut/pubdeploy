@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "`pubdeploy patch judge` says on stderr what the scan saw: the system's packages, and the holes with and without a fix. So the log of a night with nothing to fix shows what was looked at"
+}

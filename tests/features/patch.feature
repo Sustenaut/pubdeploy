@@ -111,6 +111,18 @@ Feature: Which images are built again for security, and which of the new ones ar
       | the base has an older Python             | none           | none      | PYTHON_VERSION=3.14.1 | none                              |
       | what it starts from can't be told        | none           | none      | nothing               | none                              |
 
+  Scenario Outline: What the scan saw is said, so that a night with nothing to fix can be checked: <why>
+    Given an image with the hole "<hole>", fixed in "<fixed>"
+    When I run pubdeploy on it
+    Then it succeeds
+    And stderr mentions "system packages: 1, holes with a fix: <with>, without one: <without>"
+
+    Examples:
+      | why                              | hole    | fixed     | with | without |
+      | a hole with a fix                | openssl | Debian:13 | 1    | 0       |
+      | only another release has the fix | openssl | Debian:14 | 0    | 1       |
+      | no hole                          | none    | none      | 0    | 0       |
+
   Scenario Outline: The new image takes the old one's place when something is fixed: <why>
     Given an image with the hole "openssl", fixed in "Debian:13"
     And it built again, where <change>
