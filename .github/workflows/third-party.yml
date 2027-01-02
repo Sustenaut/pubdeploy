@@ -1,0 +1,14 @@
+# What each third-party version a pull request brings can do that the one it replaces
+# could not. The report is in the run's summary, for a person to read. It blocks nothing:
+# don't make it a required check. `pubrules sync` writes this file, all but the pin, which
+# the nightly moves. https://github.com/Sustenaut/pubfleet#third-party-updates
+name: third-party
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    uses: Sustenaut/pubfleet/.github/workflows/third-party.yml@f66e0f722eef3692cf88c868fa8f31b0fd5af73c # v0.19.2

@@ -31,6 +31,9 @@
       }
     ]
   },
+  "update": {
+    "images": true
+  },
   "wheel": {
     "pypi": true,
     "release_commit": "src/pubdeploy/release-commit"
