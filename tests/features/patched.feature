@@ -31,7 +31,7 @@ Feature: Each unit gets the patched image of what it runs, and the night hears w
 
     Examples:
       | what                                         | report |
-      | fails, and the earlier image is put back     | it is reported as "failed": "the patched image failed, and the earlier one runs again; none is tried before 2027-01-17" |
+      | fails, and the earlier image is put back     | it is reported as "failed": "the patched image failed, and the earlier one runs again; none is tried before 2027-01-18" |
       | fails, and nothing is put back               | it is reported as "failed": "the patched image failed and the earlier one could not be put back: look at what it runs" |
       | changes nothing                              | it is reported as "failed": "the patched image was not deployed: its run ended in success" |
       | never ends                                   | it is reported as "failed": "the patched image was not deployed: its run had not ended after 90 minutes" |
@@ -47,7 +47,7 @@ Feature: Each unit gets the patched image of what it runs, and the night hears w
 
     Examples:
       | day        | started                                                          | report |
-      | 2027-01-08 | deploy.yml was not started                                       | it is reported as "waits": "a patched image failed, and none is tried before 2027-01-15" |
+      | 2027-01-08 | deploy.yml was not started                                       | it is reported as "waits": "a patched image failed, and none is tried before 2027-01-16" |
       | 2027-01-02 | deploy.yml was started once, for version "a" and its image "new" | nothing is reported |
 
   Scenario: An image a person chose stays, and that a patched one is ready is said
@@ -73,11 +73,28 @@ Feature: Each unit gets the patched image of what it runs, and the night hears w
     Then deploy.yml was started once, for version "a" and its image "new"
     And it is reported as "failed": "its image could not be looked at or built again"
 
-  Scenario: A unit whose last deploy failed is reported, and one never deployed is not
-    Given the last deploy of "broken" failed
-    When the night deploys for "broken, never"
+  Scenario Outline: A unit nobody knows the version of is reported as it is: <what>
+    Given the last deploy of "odd" <what>
+    When the night deploys for "odd, never"
     Then deploy.yml was not started
-    And it is reported as "failed": "what it runs is not known since its last deploy failed, so it is not patched"
+    And <report>
+
+    Examples:
+      | what                          | report |
+      | failed                        | it is reported as "failed": "what it runs is not known since its last deploy ended in failure, so it is not patched" |
+      | goes on                       | nothing is reported |
+      | ended since they were listed  | nothing is reported |
+      | never reached the server      | nothing is reported |
+      | has no image on record        | it is reported as "waits": "its last deploy has no image on record, so it is not patched before the next one" |
+      | is of another branch's commit | it is reported as "waits": "it runs bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, which is not on main, so it is not patched" |
+      | is from before go_back        | it is reported as "waits": "it runs bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, which is from before go_back's" |
+
+  Scenario: The report is kept after each version, for a job that is ended meanwhile
+    Given "other" runs version "b" by its image "old", deployed on "2027-01-05"
+    And the image "new" is what the night has for version "b"
+    And the deploy changes nothing
+    When the night deploys for "app, other"
+    Then the report was kept with 0, 1 and 2 lines
 
   Scenario: A unit whose variable is off is left alone
     When I ask which units of "k8s app DEPLOY_APP; k8s other DEPLOY_OTHER; k8s third" are on, with "DEPLOY_APP" on

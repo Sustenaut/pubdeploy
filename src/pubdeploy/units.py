@@ -255,6 +255,9 @@ def patch_problems(root: Path, text: str, workflow: str) -> list[str]:
         for name in {str((job.get("with") or {}).get("workflow") or "") for job in found["jobs"].values() if isinstance(job, dict)} - {""}:
             if name != workflow:
                 out.append(f"deploy: {PATCH_WORKFLOW} deploys with {name}, and {workflow} is what deploys: name that")
+            elif len(calls(text, CALLS)) > 1:
+                out.append(f"deploy: {PATCH_WORKFLOW} deploys with {workflow}, which calls k8s-deploy.yml more than once: "
+                           "one digest can't be every image's, so leave workflow out")
             elif not takes_patches(text):
                 out.append(f"deploy: {PATCH_WORKFLOW} deploys with {workflow}, which must take commit, digest and patch by hand "
                            "and pass all three on to k8s-deploy.yml")

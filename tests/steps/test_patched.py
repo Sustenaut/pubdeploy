@@ -25,11 +25,12 @@ class GitHub:
 
     def __init__(self):
         self.records, self.started, self.ends, self.runs_in, self.looks = {}, [], "goes well", {}, 0
+        self.apart, self.kept = set(), []
 
     def deploy(self, unit, commit, digest, day, state="success", **more):
         n = 1 + sum(map(len, self.records.values()))
         self.records.setdefault(unit, []).append(({"id": n, "created_at": f"{day}T02:00:00Z", "payload": {
-            "unit": unit, "commit": VERSION[commit], "digest": IMAGE[digest], **more}}, state))
+            "unit": unit, "commit": VERSION[commit], "digest": IMAGE.get(digest, ""), **more}}, state))
         return n
 
     def __call__(self, method, path, body):
@@ -41,6 +42,8 @@ class GitHub:
         if m := re.fullmatch(r"repos/o/r/deployments/(\d+)/statuses\?per_page=100", path):
             [state] = [state for some in self.records.values() for record, state in some if record["id"] == int(m[1])]
             return [{"id": 1, "state": "in_progress"}, {"id": 2, "state": state}]
+        if m := re.fullmatch(r"repos/o/r/compare/(\w+)\.\.\.(\w+)\?per_page=1", path):
+            return {"status": "diverged" if m.groups() in self.apart else "ahead"}
         assert path == "repos/o/r/actions/runs/7"
         self.looks += 1
         if self.ends == "can't be read at first" and self.looks == 1:
@@ -104,9 +107,12 @@ def held(github, unit, commit, digest):
     github.deploy(unit, commit, digest, "2027-01-06", hold=True, chosen=True)
 
 
-@given(parsers.parse('the last deploy of "{unit}" failed'))
-def broken(github, unit):
-    github.deploy(unit, "a", "old", "2027-01-05", "failure")
+@given(parsers.re(r'the last deploy of "(?P<unit>\w+)" (?P<what>.+)$'))
+def odd(github, unit, what):
+    state = {"failed": "failure", "goes on": "in_progress", "never reached the server": "inactive"}.get(what, "success")
+    github.deploy(unit, "b", "" if what == "has no image on record" else "old", "2027-01-05", state)
+    github.apart |= {"is of another branch's commit": {(VERSION["b"], "main")},
+                     "is from before go_back": {(VERSION["a"], VERSION["b"])}}.get(what, set())
 
 
 def versions(github):
@@ -119,10 +125,15 @@ def versions(github):
 @when(parsers.parse('the night deploys for "{units}"'), target_fixture="lines")
 def deploys(github, found, units):
     waited = []
-    night = patched.Night(github, "o/r", "main", "main", "deploy.yml", NOW, waited.append, print)
-    lines = patched.units(night, units.split(", "), versions(github), found)
+    night = patched.Night(github, "o/r", "main", "main", "deploy.yml", VERSION["a"], NOW, waited.append, print)
+    lines = patched.units(night, units.split(", "), versions(github), found, lambda lines: github.kept.append(len(lines)))
     assert sum(waited) <= 90 * 60
     return lines
+
+
+@then("the report was kept with 0, 1 and 2 lines")
+def kept_each(github):
+    assert github.kept == [0, 1, 2]
 
 
 @then(parsers.parse('deploy.yml was started once, for version "{commit}" and its image "{digest}"'))
@@ -162,6 +173,7 @@ def command(monkeypatch, tmp_path, capsys, github, found, unit, what):
     monkeypatch.setattr(calls, "github_caller", lambda: None)
     monkeypatch.setattr(calls, "api", lambda caller: github)
     monkeypatch.setattr(patch.time, "sleep", lambda seconds: None)
+    (tmp_path / "pubrules.json").write_text("{}")
     monkeypatch.delenv("VARS", raising=False)
     looked = tmp_path / what.split()[0]
     looked.mkdir()

@@ -1156,6 +1156,15 @@ def takes_by_hand(world, takes, passes):
     path.write_text(yaml.safe_dump(found))
 
 
+@given("it calls k8s-deploy.yml for another image too")
+def deploys_another(world):
+    path = world.root / ".github" / "workflows" / "deploy.yml"
+    found = yaml.safe_load(path.read_text())
+    [job] = found["jobs"].values()
+    found["jobs"]["another"] = {**job, "with": {name: given for name, given in job["with"].items() if name != "deploys"}}
+    path.write_text(yaml.safe_dump(found))
+
+
 @given(parsers.parse('it deploys with "{workflow}"'))
 def patch_deploys_with(world, workflow):
     with (world.root / ".github" / "workflows" / "patch.yml").open("a") as f:

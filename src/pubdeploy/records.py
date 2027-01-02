@@ -26,6 +26,7 @@ class Deploy(NamedTuple):
     attempt: int = 0
     undoes: int = 0  # the deploy of a patched image that failed, where this one put the earlier image back
     chosen: bool = False  # a hold at an image a person named by its digest
+    patch: bool = False  # it gave the unit a patched image; going back to that image later does not say so again
 
 
 class Records(NamedTuple):
@@ -51,7 +52,7 @@ def _deploy(found: dict[str, Any]) -> Deploy:
     return Deploy(int(found["id"]), str(payload["commit"]), str(payload.get("digest") or ""),
                   str(found.get("created_at") or ""), int(payload.get("asked") or found["id"]) if holds else 0,
                   int(payload.get("ends") or 0), int(payload.get("run") or 0), int(payload.get("attempt") or 0),
-                  int(payload.get("undoes") or 0), holds and payload.get("chosen") is True)
+                  int(payload.get("undoes") or 0), holds and payload.get("chosen") is True, payload.get("patch") is True)
 
 
 def ended(statuses: Iterable[dict[str, Any]] | None) -> str:

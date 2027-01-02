@@ -4,7 +4,7 @@
 #
 #   on:
 #     workflow_dispatch: {}
-#     schedule: [{ cron: '40 1 * * *' }]  # not where something else starts it on time
+#     schedule: [{ cron: '10 0 * * *' }]  # not where something else starts it on time
 #   permissions: { actions: write, contents: read, deployments: read, packages: write }
 #   jobs:
 #     patch:
@@ -19,7 +19,8 @@
 #
 # With `workflow`, the caller's workflow that deploys, each unit then gets the patched image of
 # the version it runs: that workflow is started with `commit`, `digest` and `patch`, and puts
-# the earlier image back where the patched one fails. Without it nothing is deployed. What
+# the earlier image back where the patched one fails. Without it nothing is deployed, and
+# GitHub still wants `actions: write` of the caller, since it looks at that before any `if`. What
 # went wrong or waits, such as a fix today's base has not got for a week, is in the run's
 # artifact patch-report-<image>, for the night's message.
 #
@@ -304,7 +305,7 @@ jobs:
         if: matrix.running
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: looked-${{ steps.old.outputs.scope }}-${{ matrix.commit }}
+          name: looked-${{ steps.old.outputs.scope }}@${{ matrix.commit }}  # no image's name has an @
           path: ${{ runner.temp }}/${{ matrix.commit }}.json
           overwrite: true
           retention-days: 7
@@ -314,7 +315,7 @@ jobs:
     needs: [plan, patch]
     if: "!cancelled() && needs.plan.result == 'success' && inputs.workflow != ''"
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 350  # three versions, 90 minutes each, and some more
     permissions:
       actions: write  # starts the workflow that deploys
       contents: read
@@ -326,13 +327,18 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { version: 0.12.18, enable-cache: false }
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { pattern: 'looked-*', path: looked }
-
-      - name: Deploy the patched images of what runs
-        id: deploy
+      - name: Which image it is
+        id: image
         env:
           IMAGE: ${{ inputs.image }}
+        run: echo "scope=${IMAGE##*/}" >> "$GITHUB_OUTPUT"
+
+      # This image's alone: another call of this workflow has files for the same commits.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'looked-${{ steps.image.outputs.scope }}@*', path: looked }
+
+      - name: Deploy the patched images of what runs
+        env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.repository.default_branch }}
@@ -342,7 +348,6 @@ jobs:
           VERSIONS: ${{ needs.plan.outputs.versions }}
           VARS: ${{ toJSON(vars) }}
         run: |
-          echo "scope=${IMAGE##*/}" >> "$GITHUB_OUTPUT"
           mkdir -p looked
           ./pubdeploy patch deploy --repo "$REPO" --branch "$BRANCH" --record "$RECORD" --deploys "$DEPLOYS" \
             --workflow "$WORKFLOW" --versions "$VERSIONS" --looked looked --report patch-report.json
@@ -351,7 +356,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: patch-report-${{ steps.deploy.outputs.scope }}
+          name: patch-report-${{ steps.image.outputs.scope }}
           path: patch-report.json
           overwrite: true
           retention-days: 30

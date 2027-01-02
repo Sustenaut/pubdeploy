@@ -49,6 +49,7 @@ import yaml
 
 from . import patched, records, units
 from .config import confined
+from .patched import since
 
 KEPT = 5
 DAYS = 7
@@ -124,11 +125,6 @@ def plan(gh: Callable[..., Any], repo: str, lines: str, record: str, branch: str
         else:
             out.append({**one, "units": " ".join(one["units"]), "running": bool(one["units"])})
     return sorted(out, key=lambda v: (v["running"], v["at"]), reverse=True)
-
-
-def since(gh: Callable[..., Any], repo: str, old: str, new: str) -> bool:
-    """Whether `new` is `old`, or comes after it."""
-    return gh("GET", f"repos/{repo}/compare/{old}...{new}?per_page=1", None)["status"] in ("ahead", "identical")
 
 
 def own_call(root: Path, image: str) -> dict[str, str] | None:
@@ -271,6 +267,12 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[str], l
     return wrong, said, bool(gone) or moved
 
 
+def went_back_after() -> str | None:
+    """The commit nobody goes back to before, by the deploy block here."""
+    config = json.loads(Path("pubrules.json").read_text(encoding="utf-8"))
+    return ((config.get("deploy") or {}).get("go_back") or {}).get("after")
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="pubdeploy patch", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -316,8 +318,7 @@ def run(args: argparse.Namespace) -> int:
         from integrations.calls import Caller  # noqa: PLC0415
 
         from .github import api  # noqa: PLC0415
-        config = json.loads(Path("pubrules.json").read_text(encoding="utf-8"))
-        after = ((config.get("deploy") or {}).get("go_back") or {}).get("after")
+        after = went_back_after()
         print(json.dumps(plan(api(Caller(args.repo, "pubdeploy")), args.repo, args.deploys, args.record, args.branch, after,
                               dt.datetime.now(dt.timezone.utc).date(), lambda said: print(said, file=sys.stderr))))
     elif args.command == "scanner":
@@ -334,11 +335,12 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps(known_since(scan, fixable(scan))))
     elif args.command == "deploy":
         from .github import api, github_caller  # noqa: PLC0415
-        night = patched.Night(api(github_caller()), args.repo, args.record, args.branch, args.workflow,
+        night = patched.Night(api(github_caller()), args.repo, args.record, args.branch, args.workflow, went_back_after(),
                               dt.datetime.now(dt.timezone.utc), time.sleep, print)
+        report = confined(args.report, "the report")
         lines = patched.units(night, patched.on(args.deploys, json.loads(os.environ.get("VARS") or "{}")),
-                              json.loads(args.versions), patched.looked(args.looked))
-        confined(args.report, "the report").write_text(patched.report(lines), encoding="utf-8")
+                              json.loads(args.versions), patched.looked(args.looked),
+                              lambda lines: report.write_text(patched.report(lines), encoding="utf-8"))
         for one in lines:
             print(f"::{'error' if one['state'] == 'failed' else 'warning'}::{one['unit']}: {one['text']} {one['url']}".rstrip())
         return 1 if any(one["state"] == "failed" for one in lines) else 0

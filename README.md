@@ -181,7 +181,7 @@ jobs:
 ```yaml
 on:
   workflow_dispatch: {}
-  schedule: [{ cron: '40 1 * * *' }]  # not where something else starts it on time
+  schedule: [{ cron: '10 0 * * *' }]  # not where something else starts it on time
 permissions: { actions: write, contents: read, deployments: read, packages: write }
 jobs:
   patch:
@@ -210,13 +210,14 @@ jobs:
 - With `workflow`, each unit then gets the patched image of the version it runs: the deploy
   workflow is started with `commit`, `digest` and `patch` (below), for one version after the
   other, and the run waits for it. `pubrules sync --check` fails when that workflow does not
-  take all three. Without `workflow` nothing is deployed.
+  take all three, or deploys more than one image. Without `workflow` nothing is deployed,
+  and the caller grants `actions: write` all the same: GitHub looks at that first.
 - The artifact `patch-report-<image>` has a line for each unit that did not get its image, and
   why; for one that is not tried again for a week, since a patched image of its version failed,
   with the day that ends; and for a fix that has waited more than a week for the base. It is
   for the night's message (`patched.py` has its shape), and empty when all is well.
-- GitHub may start a `schedule` hours late. Start it before the night's merges: a deploy of a
-  merge builds on the layers it refreshed.
+- GitHub may start a `schedule` hours late. Start it well before the night's merges, such
+  as an hour and a half: a deploy of a merge builds on the layers it refreshed.
 - The run fails when the version that runs could not be patched. For one that is only kept,
   its job says so and the run passes.
 - It gives the same `image`, `deploys`, `check` and `build-args` as the call of

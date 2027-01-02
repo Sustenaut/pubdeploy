@@ -138,6 +138,15 @@ Feature: A deploy block's units, each walked and journaled on its own
       | an input leads nowhere    | commit, digest, patch | commit                | deploy.yml | the only problem starts "deploy: patch.yml deploys with deploy.yml, which must take commit, digest and patch" |
       | another workflow is named | commit, digest, patch | commit, digest, patch | other.yml  | the only problem starts "deploy: patch.yml deploys with other.yml, and deploy.yml is what deploys" |
 
+  Scenario: A patch.yml deploys nothing where one digest would go to several images
+    Given the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example; k8s-other example-other"
+    And it takes "commit, digest, patch" by hand and passes on "commit, digest, patch"
+    And it calls k8s-deploy.yml for another image too
+    And "patch.yml" calls k8s-patch.yml for the image "ghcr.io/example-org/example" deploying "k8s-other example-other; k8s example", on "{ workflow_dispatch: {} }"
+    And it deploys with "deploy.yml"
+    When I check the workflow against the units
+    Then the only problem starts "deploy: patch.yml deploys with deploy.yml, which calls k8s-deploy.yml more than once"
+
   Scenario: A unit from release is a deploys line of the release workflow, not of the deploy workflow
     Given the unit "other" is from "release"
     And the deploy workflow calls k8s-deploy.yml "v0.1.0" deploying "k8s example"

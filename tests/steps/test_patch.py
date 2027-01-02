@@ -321,6 +321,10 @@ def starts_last():
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     assert [name for name, job in jobs.items() if job["permissions"].get("actions") == "write"] == ["deploy"]
     assert jobs["deploy"]["permissions"] == {"actions": "write", "contents": "read", "deployments": "read"}
+    [download] = [s for s in jobs["deploy"]["steps"] if "download-artifact@" in s.get("uses", "")]
+    [upload] = [s for s in jobs["patch"]["steps"] if s.get("name") == "Keep what was found"]
+    assert download["with"]["pattern"] == "looked-${{ steps.image.outputs.scope }}@*"
+    assert upload["with"]["name"] == "looked-${{ steps.old.outputs.scope }}@${{ matrix.commit }}"
     assert jobs["deploy"]["needs"] == ["plan", "patch"]
     assert jobs["deploy"]["if"] == "!cancelled() && needs.plan.result == 'success' && inputs.workflow != ''"
 
