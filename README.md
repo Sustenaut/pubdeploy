@@ -90,7 +90,8 @@ jobs:
 - The `build` job checks out that commit and builds `image`, tagged with it,
   with pubhost's `actions/docker-build` (its layer cache scoped to the image's name,
   and `build-args`), runs `check` with the image in `IMAGE`, and only then
-  pushes it to GitHub's container registry with the job's token.
+  pushes it to GitHub's container registry with the job's token. Where the image was
+  built beside the checks (below), it takes that one and builds nothing.
 - The `deploy` job runs once for each line of `deploys`: an overlay
   directory, the unit the server's program deploys it as, and optionally a
   variable that must be `on` for that unit to deploy (one whose namespace and
@@ -144,6 +145,35 @@ jobs:
   makes the environment on its first run if it is not there.
 - A unit deploys one run at a time (concurrency group `deploy-<unit>`), so the
   caller sets no concurrency group of its own with that name.
+
+**Building the image beside the checks.** A `deploy` run starts once the checks have
+passed, so an image built in it is time added to every deploy. With this as
+`.github/workflows/image.yml`, by that name, the image is built on the push, while the checks run:
+
+```yaml
+name: image
+on:
+  push: { branches: [main] }
+permissions: { contents: read, packages: write }
+jobs:
+  image:
+    uses: Sustenaut/pubdeploy/.github/workflows/k8s-image.yml@<commit> # vX.Y.Z
+    with:
+      image: ghcr.io/example/example-app
+      check: docker run --rm "$IMAGE" python -c 'import example.main'
+```
+
+- It gives the same `image`, `check` and `build-args` as the call of k8s-deploy.yml, which
+  doesn't check the image again. The run keeps a hash of the three, as they were
+  evaluated, and a deploy whose own differ builds the image itself. `pubrules sync
+  --check` fails when the two files differ.
+- It deploys nothing. A commit whose checks then fail leaves an image nobody uses.
+- The `build` job of the deploy waits, without a runner, for a build of the commit that
+  has not ended. It takes the image by the digest that run kept (an artifact, for 7
+  days), and only from a run of `image.yml` that a push to the default branch started. The commit's tag is
+  not enough: a workflow on any branch may push one.
+- Without such a run, or when it failed or its image is gone, `build` builds the image
+  as before. So does a deploy by hand, since a variable among the build arguments may have changed.
 
 `push: { branches: [main] }` still works in place of `workflow_run`: `ready`
 then holds a runner while it waits for CI. Either way the caller grants
