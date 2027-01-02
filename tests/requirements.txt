@@ -1,7 +1,7 @@
 # The functional suite's direct dependencies. Exact pins only; the resolved
 # set with hashes lives in requirements.lock. Regenerate it with `pubrules lock`.
 # The steps and plugin the suite runs with; the nightly moves the pin.
-pubtestrules==0.9.4
+pubtestrules==0.9.5
 -r requirements-pubrules.txt
 # `make functional` measures the suite, the `pubdeploy` processes it starts included.
 coverage==7.16.2
@@ -12,4 +12,4 @@ python-statemachine==3.2.2
 # GitHub, through integrations.clients.gh (pyproject.toml depends on it).
 pubint==0.30.1
 # Tier 0: confined paths and versioned blocks (pyproject.toml depends on it).
-pubbase==0.3.0
+pubbase==0.3.1
