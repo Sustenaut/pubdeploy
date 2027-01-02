@@ -1136,6 +1136,15 @@ def calls_k8s_image(world, image, branch, first, check):
         + f"  image:\n{call.format(image)}" + (f"      check: {check}\n" if check else ""))
 
 
+@given(parsers.parse('"{file}" calls k8s-patch.yml for the image "{image}" deploying "{deploys}", on "{on}"'))
+def calls_k8s_patch(world, file, image, deploys, on):
+    lines = "".join(f"        {line.strip()}\n" for line in deploys.split(";"))
+    (world.root / ".github" / "workflows" / file).write_text(
+        f"name: patch\non: {on}\njobs:\n  patch:\n"
+        "    uses: example-org/pubdeploy/.github/workflows/k8s-patch.yml@v0.1.0\n"
+        f"    with:\n      image: {image}\n      deploys: |\n{lines}")
+
+
 @given(parsers.parse('the unit "{unit}" is from "{source}"'))
 def unit_from(world, unit, source):
     world.block["units"][unit]["from"] = source

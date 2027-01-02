@@ -59,6 +59,8 @@ K8S_DEPLOY_RELEASE = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]*)/pubdeploy/
 CALLS = re.compile(r"/pubdeploy/\.github/workflows/k8s-deploy\.ya?ml@")
 CALLS_IMAGE = re.compile(r"/pubdeploy/\.github/workflows/k8s-image\.ya?ml@")
 IMAGE_WORKFLOW = "image.yml"  # the name k8s-deploy.yml looks for
+CALLS_PATCH = re.compile(r"/pubdeploy/\.github/workflows/k8s-patch\.ya?ml@")
+PATCH_WORKFLOW = "patch.yml"  # the only name a patched image is taken from
 CALLS_RELEASE = re.compile(r"/pubdeploy/\.github/workflows/k8s-deploy-release\.ya?ml@")
 DEFAULT_RELEASE_WORKFLOW = "deploy-live.yml"
 MAIN, RELEASE = "main", "release"
@@ -157,6 +159,7 @@ def problems(root: Path, block: dict[str, Any]) -> list[str]:
         out += trigger_problems(text, workflow, ci_name(root))
         out += line_problems(block, deploys(text), workflow, MAIN)
         out += image_problems(root, text, workflow)
+        out += patch_problems(root, text, workflow)
     released = [u for u in names(block) if source(block, u) == RELEASE]
     release_workflow = block.get("release_workflow", DEFAULT_RELEASE_WORKFLOW)
     try:
@@ -201,25 +204,53 @@ def image_problems(root: Path, text: str, workflow: str) -> list[str]:
         image_text = (root / WORKFLOWS / IMAGE_WORKFLOW).read_text(encoding="utf-8")
     except OSError:
         return []
-    deployed = calls(text, CALLS)
     built = calls(image_text, CALLS_IMAGE)
-    if not built or not deployed:
+    if not built or not calls(text, CALLS):
         return []
-    out = []
-    for one in built:
-        same = [d for d in deployed if d["image"] == one["image"]]
-        if not same:
-            out.append(f"deploy: {IMAGE_WORKFLOW} builds the image '{one['image']}', and {workflow} deploys no such "
-                       "image: give both the same")
-        out += [f"deploy: {IMAGE_WORKFLOW} and {workflow} give {one['image']} a different {name}, so the deploy "
-                "builds it again: give both the same"
-                for name in ("check", "build-args") if any(d[name] != one[name] for d in same)]
+    out = differences(built, IMAGE_WORKFLOW, text, workflow, "so the deploy builds it again")
     found = yaml.safe_load(image_text)
     on = found.get("on", found.get(True))  # YAML 1.1 reads `on` as true
     push = on.get("push") if isinstance(on, dict) else None
     if not (isinstance(push, dict) and "main" in (push.get("branches") or []) and not {"paths", "paths-ignore"} & set(push)):
         out.append(f"deploy: {IMAGE_WORKFLOW} builds the image of each commit on main: under on, have\n"
                    "  push: { branches: [main] }")
+    return out
+
+
+def differences(built: list[dict[str, str]], file: str, text: str, workflow: str, then: str) -> list[str]:
+    """Where the calls in `file` give what makes an image otherwise than the deploy workflow's."""
+    out = []
+    for one in built:
+        same = [d for d in calls(text, CALLS) if d["image"] == one["image"]]
+        if not same:
+            out.append(f"deploy: {file} builds the image '{one['image']}', and {workflow} deploys no such "
+                       "image: give both the same")
+        out += [f"deploy: {file} and {workflow} give {one['image']} a different {name}, {then}: give both the same"
+                for name in ("check", "build-args") if any(d[name] != one[name] for d in same)]
+    return out
+
+
+def patch_problems(root: Path, text: str, workflow: str) -> list[str]:
+    """A workflow calling k8s-patch.yml is patch.yml, runs on a schedule, and gives what the
+    deploy workflow gives: its images, units, checks and build-args."""
+    if not calls(text, CALLS):
+        return []
+    out = []
+    for path in sorted((root / WORKFLOWS).glob("*.y*ml")):
+        patch_text = path.read_text(encoding="utf-8")
+        built = calls(patch_text, CALLS_PATCH)
+        if not built:
+            continue
+        if path.name != PATCH_WORKFLOW:
+            out.append(f"deploy: {path.name} calls k8s-patch.yml, and no image is taken from it: name it {PATCH_WORKFLOW}")
+            continue
+        out += differences(built, PATCH_WORKFLOW, text, workflow, "so a patched image is not what was deployed")
+        if sorted(deploys(patch_text, CALLS_PATCH) or []) != sorted(deploys(text) or []):
+            out.append(f"deploy: {PATCH_WORKFLOW} and {workflow} give different deploys lines: give both the same")
+        found = yaml.safe_load(patch_text)
+        on = found.get("on", found.get(True))  # YAML 1.1 reads `on` as true
+        if not (isinstance(on, dict) and on.get("schedule") and "workflow_dispatch" in on):
+            out.append(f"deploy: {PATCH_WORKFLOW} runs every night and by hand: under on, have schedule and workflow_dispatch")
     return out
 
 

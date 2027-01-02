@@ -52,6 +52,7 @@ where = ["src"]
 pubdeploy = [
     "schema.json",
     "journal.json",
+    "scanner-image.yaml",
     "unplug-image.yaml",
     # The commit of the release's tag, which wheel.yml writes before it
     # builds the wheel; a source tree has none (config.release_commit).
