@@ -363,6 +363,23 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     And the units to deploy are "example with sha256:{a} as 7"
     And the hold says its image was chosen
 
+  Scenario: Going back to an image that ran asks nothing of patch.yml
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And the commit was deployed to "example" with the digest "sha256:{b}", which ended in "success"
+    And "patch.yml", run on "main" by "schedule", built "sha256:{b}" of the commit
+    And what patch.yml's runs kept can't be downloaded
+    When the units "k8s example" go back to the commit, with the digest "sha256:{a}"
+    Then it succeeds
+    And the units to deploy are "example with sha256:{a} as 7"
+
+  Scenario: An image only patch.yml could vouch for is refused when its run can't be read
+    Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
+    And "patch.yml", run on "main" by "schedule", built "sha256:{b}" of the commit
+    And what patch.yml's runs kept can't be downloaded
+    When the units "k8s example" go back to the commit, with the digest "sha256:{b}"
+    Then it fails
+    And it prints "could not be read"
+
   Scenario: Going back to a version by the patched image nobody has run yet
     Given the commit was deployed to "example" with the digest "sha256:{a}", which ended in "success"
     And "patch.yml", run on "main" by "schedule", built "sha256:{b}" of the commit

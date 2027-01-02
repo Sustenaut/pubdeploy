@@ -233,7 +233,8 @@ on:
   hold of that version stays. A unit that has moved on, was deployed since the image was
   built, or saw a patched image of the commit fail in the past week keeps what it has, and the run says why.
 - When the patched image's deploy fails, the image that ran is deployed again in the same run.
-  Both are on record, the second with the first's id in `undoes`, and the run fails.
+  Both are on record, the second with the first's id in `undoes`, and the run fails. A run
+  someone cancels tries that too, but GitHub may end it first: then look at what the unit runs.
 
 `push: { branches: [main] }` still works in place of `workflow_run`: `ready`
 then holds a runner while it waits for CI. Either way the caller grants

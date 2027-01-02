@@ -760,6 +760,11 @@ def night(gh, path, branch, event, digest):
     gh["kept"][f"{run} {name}"] = spelled(digest)
 
 
+@given("what patch.yml's runs kept can't be downloaded")
+def undownloadable(gh):
+    gh["kept"].clear()
+
+
 @then(parsers.re(r'the hold says its image was (?P<chosen>chosen|not chosen)$'))
 def hold_chosen(tmp_path, chosen):
     assert ("chosen" in posts(tmp_path)[0][1]["payload"]) == (chosen == "chosen")

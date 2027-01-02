@@ -231,10 +231,11 @@ jobs:
               if [[ "$found" == "$DIGEST" ]]; then echo "$at"; return 0; fi
             done <<<"$runs"
           }
+          unread="what patch.yml built of $SHA could not be read"
           built=
-          if [[ -n "$DIGEST" ]]; then
-            built=$(patched) || fail "what patch.yml built of $SHA could not be read"
-            [[ "$PATCH" != true || -n "$built" ]] || fail "patch.yml built no $DIGEST of $SHA on $BRANCH"
+          if [[ "$PATCH" == true ]]; then
+            built=$(patched) || fail "$unread"
+            [[ -n "$built" ]] || fail "patch.yml built no $DIGEST of $SHA on $BRANCH"
           fi
 
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
@@ -260,7 +261,11 @@ jobs:
               continue
             fi
             [[ -n "$worked" ]] || fail "$unit has no deploy of $SHA on record that worked"
-            if [[ -z "$digest" && -n "$built" ]]; then digest=$DIGEST; fi
+            # The records vouch for an image that ran; patch.yml is asked only about another.
+            if [[ -z "$digest" && -n "$DIGEST" ]]; then
+              [[ -n "$built" ]] || built=$(patched) || fail "$unread"
+              if [[ -n "$built" ]]; then digest=$DIGEST; fi
+            fi
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] ||
               fail "$unit has no deploy of $SHA with ${DIGEST:-a digest} on record that worked, and patch.yml built none such"
             docker manifest inspect "$IMAGE@$digest" >/dev/null || fail "the image $unit ran of $SHA is not kept: $IMAGE@$digest"
