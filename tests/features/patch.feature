@@ -43,6 +43,29 @@ Feature: Which images are built again for security, and which of the new ones ar
     And those that run are "none"
     And it says "app's newest deploy is failure, so what it runs is not known"
 
+  Scenario: A deploy that never reached the server changed nothing about what runs
+    Given the deploys of "app", newest first
+      | commit | day        | ended    |
+      | a1     | 2027-01-02 | inactive |
+      | a2     | 2027-01-01 | success  |
+    When I plan the patching of "app"
+    Then the versions are "a2"
+    And those that run are "a2"
+
+  Scenario: A version kept for an earlier day is looked at by the digest deployed last
+    Given the deploys of "app", newest first
+      | commit | day        | ended   | digest |
+      | a1     | 2027-01-02 | success | 1      |
+      | a2     | 2027-01-02 | success | 2      |
+      | a3     | 2027-01-02 | success | 3      |
+      | a4     | 2027-01-02 | success | 4      |
+      | a5     | 2027-01-02 | success | 5      |
+      | a6     | 2027-01-02 | success | new    |
+      | a6     | 2026-12-30 | success | old    |
+    When I plan the patching of "app"
+    Then the versions are "a1, a2, a3, a4, a5, a6"
+    And "a6" is looked at by its digest "new", and runs as ""
+
   Scenario: Units that share an image are looked at once, by the digest deployed last
     Given the deploys of "app", newest first
       | commit | day        | ended   | digest |
@@ -110,11 +133,12 @@ Feature: Which images are built again for security, and which of the new ones ar
     And stderr mentions "<says>: nobody tested this version so"
 
     Examples:
-      | why                     | change           | says                                |
+      | why                        | change                  | says                                        |
       | a package of ours moved | idna is 3.8      | the new image now has idna 3.8      |
       | the old one is missing  | idna is 3.8      | the new image no longer has idna 3.7 |
       | Python's minor moved    | Python is 3.15.0 | Python went from 3.14.2 to 3.15.0   |
       | Python went back        | Python is 3.14.1 | Python went from 3.14.2 to 3.14.1   |
+      | the system's release moved | the system is Debian:14 | the system went from Debian:13 to Debian:14 |
 
   Scenario: The old image stays, and nothing is wrong, when today's base has no fix yet
     Given an image with the hole "openssl", fixed in "Debian:13"
@@ -122,7 +146,14 @@ Feature: Which images are built again for security, and which of the new ones ar
     When I compare the two
     Then the exit code is 3
     And it prints "0 of 1 holes fixed"
-    And it prints "still with a fix: openssl"
+    And it prints "still with a fix: openssl (since 2026-11-01)"
+
+  Scenario: A fix is known since the system's own advisory, not since the hole was found
+    Given an image with the hole "openssl", fixed in "Debian:13"
+    And the system announced that fix on "2026-12-20"
+    And it built again, where the hole is still there
+    When I compare the two
+    Then it prints "still with a fix: openssl (since 2026-12-20)"
 
   Scenario: What is no scan of an image is refused, never taken for one with nothing to fix
     Given a scan that lists nothing

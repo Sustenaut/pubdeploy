@@ -77,7 +77,7 @@ def running_are(versions, commits):
     assert [v["commit"] for v in versions if v["running"]] == listed(commits)
 
 
-@then(parsers.parse('"{commit}" is looked at by its digest "{digest}", and runs as "{units}"'))
+@then(parsers.re(r'"(?P<commit>[^"]+)" is looked at by its digest "(?P<digest>[^"]+)", and runs as "(?P<units>[^"]*)"$'))
 def looked_at(versions, commit, digest, units):
     assert [(v["digest"], v["units"]) for v in versions if v["commit"] == commit] == [(digest, units)]
 
@@ -87,10 +87,16 @@ def says(github, text):
     assert text in github["said"]
 
 
+@given(parsers.parse('the system announced that fix on "{day}"'))
+def announced(scans, day):
+    holes = scans["before"]["results"][0]["packages"][0]["vulnerabilities"]
+    holes.append({**holes[0], "id": "DSA-1-1", "published": f"{day}T00:00:00Z", "upstream": [holes[0]["id"]]})
+
+
 def package(name, version, ecosystem, hole=None):
     found = {"package": {"name": name, "version": version, "ecosystem": ecosystem}}
     if hole:
-        found["vulnerabilities"] = [{"id": f"CVE-{name}", "affected": [
+        found["vulnerabilities"] = [{"id": f"CVE-{name}", "published": "2026-11-01T00:00:00Z", "affected": [
             {"package": {"name": name, "ecosystem": hole}, "ranges": [{"events": [{"introduced": "0"}, {"fixed": "9"}]}]}]}]
     return found
 
@@ -121,7 +127,9 @@ def built_again(scans, change):
     after = copy.deepcopy(scans["before"])
     if change != "the hole is still there":
         del after["results"][0]["packages"][0]["vulnerabilities"]
-    if m := re.match(r"(\w+) is ([\d.]+)", change):
+    if change.startswith("the system is "):
+        after["results"][0]["packages"][0]["package"]["ecosystem"] = change.removeprefix("the system is ")
+    elif m := re.match(r"(\w+) is ([\d.]+)", change):
         if m[1] == "Python":
             after["image_metadata"]["layer_metadata"][0]["command"] = f"ENV PYTHON_VERSION={m[2]}"
         else:

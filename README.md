@@ -199,8 +199,10 @@ jobs:
 - It is built from the version's own commit, without the cache, and checked with the `check`
   of that commit's workflow (today's, where an expression is in it).
 - The new image is kept only when something was fixed and the service's own Python and npm
-  packages are the same. Python's minor and Node's major version must be too. A fix the
-  system has and today's base doesn't yet has to wait for the base.
+  packages are the same. The system's release (Debian 13), Python's minor and Node's major
+  version must be too: the next merge moves those, through its checks. A fix the system has
+  and today's base doesn't yet has to wait for the base; the run's summary says since when
+  it is known.
 - It deploys nothing yet. The image gets a tag of its own, `patched-<commit>-<run>-<attempt>`, and
   its digest is in the run's artifact `patched-<image>-<commit>`, for 90 days. The next night
   goes on from that image.

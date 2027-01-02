@@ -22,8 +22,8 @@ environment of the image `base` named, one NAME=value a line.
 
 Only the base image and the system's packages are patched. A fix counts only when the
 image's own release of the system has it: an advisory lists every release's. The service's
-Python and npm packages must come out as they went in, since another set is a version
-nobody tested. Python and Node are in the base and no package, so the scanner does not see
+Python and npm packages must come out as they went in, and the system's release must be the
+same, since anything else is a version nobody tested. Python and Node are in the base and no package, so the scanner does not see
 them: their version is compared with the one in today's base.
 """
 
@@ -66,16 +66,17 @@ def kept(worked: Iterable[records.Deploy], today: dt.date) -> list[records.Deplo
     """Of the deploys that worked, newest first, each version's newest: the last KEPT
     versions, and the last of each of the past DAYS days."""
     out: dict[str, records.Deploy] = {}
-    seen: set[str] = set()
+    seen: dict[str, records.Deploy] = {}
     days: set[str] = set()
     for deploy in worked:
         day = deploy.at[:10]
         recent = day >= (today - dt.timedelta(days=DAYS)).isoformat()
         if not recent and len(seen) >= KEPT:
             break
-        if (deploy.commit not in seen and len(seen) < KEPT) or (recent and day not in days):
-            out.setdefault(deploy.commit, deploy)
-        seen.add(deploy.commit)
+        newest = deploy.commit not in seen and len(seen) < KEPT
+        seen.setdefault(deploy.commit, deploy)
+        if newest or (recent and day not in days):
+            out[deploy.commit] = seen[deploy.commit]
         days.add(day)
     return list(out.values())
 
@@ -97,9 +98,11 @@ def plan(gh: Callable[..., Any], repo: str, lines: str, record: str, branch: str
         if not deploys:
             say(f"{unit} has no deploy on record: nothing of it is looked at")
             continue
-        runs = deploys[0] if ended(deploys[0]) == "success" else None
-        if runs is None:
-            say(f"{unit}'s newest deploy is {ended(deploys[0])}, so what it runs is not known")
+        # One that never reached the server changed nothing there.
+        newest = next((d for d in deploys if ended(d) != records.NOT_REACHED), None)
+        runs = newest if newest and ended(newest) == "success" else None
+        if newest and runs is None:
+            say(f"{unit}'s newest deploy is {ended(newest)}, so what it runs is not known")
         for deploy in kept((d for d in deploys if d.digest and ended(d) == "success"), today):
             one = found.setdefault(deploy.commit, {"commit": deploy.commit, "digest": "", "at": "", "units": []})
             if deploy.at > one["at"]:
@@ -179,6 +182,27 @@ def fixable(scan: dict[str, Any]) -> dict[tuple[str, str], str]:
     return out
 
 
+def known_since(scan: dict[str, Any], left: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """Each package with a fix to take, to the day the oldest of them was announced: that of
+    the system's own advisory where it has one, else the hole's."""
+    days: dict[tuple[str, str], str] = {}
+    for result in filter(_system, scan["results"]):
+        for found in result["packages"]:
+            holes = found.get("vulnerabilities") or []
+            for hole in holes:
+                own = [h for h in holes if hole["id"] in (h.get("upstream") or []) and not h["id"].startswith("DEBIAN-CVE")]
+                days[found["package"]["name"], hole["id"]] = min(str(h.get("published") or "")[:10] for h in own or [hole])
+    out: dict[str, str] = {}
+    for name, hole in left:
+        out[name] = min(out.get(name, "9"), days[name, hole])
+    return out
+
+
+def systems(scan: dict[str, Any]) -> set[str]:
+    """The system's release, as its packages name it: Debian:13."""
+    return {p["package"]["ecosystem"] for r in filter(_system, scan["results"]) for p in r["packages"]}
+
+
 def own_packages(scan: dict[str, Any]) -> Counter[tuple[str, str, str]]:
     """The service's own packages, each as often as it is installed. pip is the base's."""
     return Counter((p["package"]["ecosystem"], p["package"]["name"], p["package"]["version"])
@@ -219,6 +243,10 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[str], l
         if some:
             wrong.append(f"the new image {word} {', '.join(f'{name} {version}' for _, name, version in sorted(some))}: "
                          "nobody tested this version so")
+    # Under another release no hole of the old one is left, which is no fix.
+    if systems(before) != systems(after):
+        wrong.append(f"the system went from {', '.join(sorted(systems(before)))} to {', '.join(sorted(systems(after)))}: "
+                     "nobody tested this version so")
     old, new = scanned_interpreters(before), scanned_interpreters(after)
     moved = False
     for name in sorted(old.keys() | new.keys()):
@@ -232,7 +260,8 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[str], l
     gone = was.keys() - left.keys()
     said.append(f"{len(gone)} of {len(was)} holes fixed")
     if left:
-        said.append("still with a fix: " + ", ".join(sorted({name for name, _ in left})))
+        said.append("still with a fix: " + ", ".join(
+            f"{name} (since {day or 'an unknown day'})" for name, day in sorted(known_since(after, left).items())))
     return wrong, said, bool(gone) or moved
 
 
