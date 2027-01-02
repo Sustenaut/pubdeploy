@@ -229,3 +229,15 @@ Feature: Which images are built again for security, and which of the new ones ar
     And only the two steps that push have anything to do after the comparison kept it
     And a version that runs nowhere does not fail the run
     And it may write nothing but packages
+    And only its last job may start a workflow, after every version and also when one failed
+
+  Scenario Outline: The last job goes by the image a night ends with: <why>
+    Given the comparison <kept> the new image
+    When k8s-patch.yml says what was found of the commit
+    Then it succeeds
+    And it says the image "<digest>", with "<left>" left
+
+    Examples:
+      | why                  | kept     | digest     | left      |
+      | the new one is kept  | kept     | sha256:new | after     |
+      | the old one stays    | refused  | sha256:old | before    |

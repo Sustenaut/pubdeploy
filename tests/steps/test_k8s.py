@@ -463,11 +463,18 @@ def posts(tmp_path):
 
 
 @when(parsers.re(r'the deploy of the unit "(?P<unit>[^"]+)" is recorded in "(?P<record>[^"]+)"'
-                 r'(?:, going back as (?P<back>\d+) again|, ending holds up to (?P<ends>\d+))?$'), target_fixture="result")
-def record(ctx, tmp_path, monkeypatch, gh, unit, record, back, ends):
+                 r'(?:, going back as (?P<back>\d+) again|, ending holds up to (?P<ends>\d+)|(?P<patch>, as a patched image))?$'),
+      target_fixture="result")
+def record(ctx, tmp_path, monkeypatch, gh, unit, record, back, ends, patch):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Record the deployment"),
                       {"RECORD": record, "UNIT": unit, "SHA": SHA, "DIGEST": DIGEST,
-                       "BACK": back or "", "AGAIN": "true" if back else "", "ENDS": ends or ""})
+                       "BACK": back or "", "AGAIN": "true" if back else "", "ENDS": ends or "",
+                       "PATCH": "true" if patch else "false"})
+
+
+@then("its payload says that the image is a patched one")
+def says_patched(tmp_path):
+    assert posts(tmp_path)[0][1]["payload"] == {"unit": "example", "commit": SHA, "digest": DIGEST, **MADE_BY, "patch": True}
 
 
 @then(parsers.parse('GitHub was given a deployment of the commit to "{record}", with the task "{task}" and the commit '

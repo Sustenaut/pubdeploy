@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "With `workflow: deploy.yml`, k8s-patch.yml gives each unit the patched image of what it runs, by the deploy workflow's `commit`, `digest` and `patch`, and its run's artifact patch-report-<image> says what failed, what is not tried again for a week, and which fix has waited more than a week for the base. Its caller grants `actions: write`. `pubrules sync --check` fails when the deploy workflow doesn't take all three inputs, and no longer asks patch.yml for a schedule. The record of a patched image's deploy has `patch`"
+}

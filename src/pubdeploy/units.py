@@ -231,8 +231,9 @@ def differences(built: list[dict[str, str]], file: str, text: str, workflow: str
 
 
 def patch_problems(root: Path, text: str, workflow: str) -> list[str]:
-    """A workflow calling k8s-patch.yml is patch.yml, runs on a schedule, and gives what the
-    deploy workflow gives: its images, units, checks and build-args."""
+    """A workflow calling k8s-patch.yml is patch.yml, can be started, and gives what the
+    deploy workflow gives: its images, units, checks and build-args. One that deploys names a
+    workflow that takes what it gives."""
     if not calls(text, CALLS):
         return []
     out = []
@@ -249,9 +250,28 @@ def patch_problems(root: Path, text: str, workflow: str) -> list[str]:
             out.append(f"deploy: {PATCH_WORKFLOW} and {workflow} give different deploys lines: give both the same")
         found = yaml.safe_load(patch_text)
         on = found.get("on", found.get(True))  # YAML 1.1 reads `on` as true
-        if not (isinstance(on, dict) and on.get("schedule") and "workflow_dispatch" in on):
-            out.append(f"deploy: {PATCH_WORKFLOW} runs every night and by hand: under on, have schedule and workflow_dispatch")
+        if not (isinstance(on, dict) and "workflow_dispatch" in on):
+            out.append(f"deploy: {PATCH_WORKFLOW} is started by hand, or by what starts the night's runs: under on, have workflow_dispatch")
+        for name in {str((job.get("with") or {}).get("workflow") or "") for job in found["jobs"].values() if isinstance(job, dict)} - {""}:
+            if name != workflow:
+                out.append(f"deploy: {PATCH_WORKFLOW} deploys with {name}, and {workflow} is what deploys: name that")
+            elif len(calls(text, CALLS)) > 1:
+                out.append(f"deploy: {PATCH_WORKFLOW} deploys with {workflow}, which calls k8s-deploy.yml more than once: "
+                           "one digest can't be every image's, so leave workflow out")
+            elif not takes_patches(text):
+                out.append(f"deploy: {PATCH_WORKFLOW} deploys with {workflow}, which must take commit, digest and patch by hand "
+                           "and pass all three on to k8s-deploy.yml")
     return out
+
+
+def takes_patches(text: str) -> bool:
+    """Whether the deploy workflow takes what `pubdeploy patch deploy` gives it, and passes it on."""
+    found = yaml.safe_load(text)
+    on = found.get("on", found.get(True))
+    by_hand = (on.get("workflow_dispatch") or {}) if isinstance(on, dict) else {}
+    given = [job.get("with") or {} for job in found["jobs"].values() if isinstance(job, dict) and CALLS.search(str(job.get("uses", "")))]
+    return all(name in (by_hand.get("inputs") or {}) and all(f"inputs.{name}" in str(one.get(name, "")) for one in given)
+               for name in ("commit", "digest", "patch"))
 
 
 def listed_units(units: list[str]) -> str:

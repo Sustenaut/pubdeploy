@@ -290,7 +290,8 @@ def read_workflow():
 @then("it builds without the cache, checks, compares, pushes under a tag of its own and keeps the digest, in that order")
 def in_order(job):
     assert [s["name"] for s in job["steps"][3:]] == ["Which image of it", "Scan it", "Build it again", "Check it",
-                                                     "Compare the two", "Push it", "Keep the digest"]
+                                                     "Compare the two", "Push it", "Keep the digest", "Say what was found",
+                                                     "Keep what was found"]
     build, push = job["steps"][5], job["steps"][8]
     assert build["with"]["no-cache"] == "true" and build["with"]["tags"] == "patched:new"
     assert push["env"]["IMAGE"].startswith("${{ inputs.image }}:patched-")
@@ -301,7 +302,7 @@ def in_order(job):
 def kept_only(job):
     conditions = [s.get("if") for s in job["steps"][3:]]
     built, keeps = "steps.judge.outputs.patch == 'true'", "steps.compare.outputs.keep == 'true'"
-    assert conditions == [None, None, built, built, built, keeps, keeps]
+    assert conditions == [None, None, built, built, built, keeps, keeps, "matrix.running", "matrix.running"]
 
 
 @then("a version that runs nowhere does not fail the run")
@@ -313,3 +314,38 @@ def not_red(job):
 def writes_packages(job):
     assert job["permissions"] == {"actions": "read", "contents": "read", "packages": "write"}
     assert all(s["with"]["persist-credentials"] is False for s in job["steps"] if "checkout@" in s.get("uses", ""))
+
+
+@then("only its last job may start a workflow, after every version and also when one failed")
+def starts_last():
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    assert [name for name, job in jobs.items() if job["permissions"].get("actions") == "write"] == ["deploy"]
+    assert jobs["deploy"]["permissions"] == {"actions": "write", "contents": "read", "deployments": "read"}
+    [download] = [s for s in jobs["deploy"]["steps"] if "download-artifact@" in s.get("uses", "")]
+    [upload] = [s for s in jobs["patch"]["steps"] if s.get("name") == "Keep what was found"]
+    assert download["with"]["pattern"] == "looked-${{ steps.image.outputs.scope }}@*"
+    assert upload["with"]["name"] == "looked-${{ steps.old.outputs.scope }}@${{ matrix.commit }}"
+    assert jobs["deploy"]["needs"] == ["plan", "patch"]
+    assert jobs["deploy"]["if"] == "!cancelled() && needs.plan.result == 'success' && inputs.workflow != ''"
+
+
+@given(parsers.parse("the comparison {kept} the new image"), target_fixture="keep")
+def comparison(tmp_path, kept):
+    (tmp_path / "digest").write_text(f"{DIGESTS['sha256:new']}\n{DIGESTS['sha256:old']}\n")
+    return "true" if kept == "kept" else ""
+
+
+@when("k8s-patch.yml says what was found of the commit")
+def says_found(ctx, tmp_path, monkeypatch, keep):
+    (tmp_path / "pubdeploy").write_text('#!/bin/sh\nprintf \'{"%s": "2027-01-01"}\' "$(basename "$3" .json)"\n')
+    (tmp_path / "pubdeploy").chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    [step] = [s for s in patch_steps() if s.get("name") == "Say what was found"]
+    step = {"run": f"cd {tmp_path}\n{step['run']}"}
+    run_step(ctx, tmp_path, monkeypatch, step, SCANS=tmp_path, COMMIT="a" * 40, OLD=DIGESTS["sha256:old"], KEPT=keep)
+
+
+@then(parsers.parse('it says the image "{digest}", with "{left}" left'))
+def found_is(tmp_path, digest, left):
+    assert json.loads((tmp_path / ("a" * 40 + ".json")).read_text()) == {
+        "commit": "a" * 40, "digest": DIGESTS[digest], "left": {left: "2027-01-01"}}

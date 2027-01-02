@@ -180,9 +180,9 @@ jobs:
 
 ```yaml
 on:
-  schedule: [{ cron: '40 4 * * *' }]
   workflow_dispatch: {}
-permissions: { actions: read, contents: read, deployments: read, packages: write }
+  schedule: [{ cron: '10 0 * * *' }]  # not where something else starts it on time
+permissions: { actions: write, contents: read, deployments: read, packages: write }
 jobs:
   patch:
     uses: Sustenaut/pubdeploy/.github/workflows/k8s-patch.yml@<commit> # vX.Y.Z
@@ -190,6 +190,7 @@ jobs:
       image: ghcr.io/example/example-app
       deploys: k8s example
       check: docker run --rm "$IMAGE" python -c 'import example.main'
+      workflow: deploy.yml
 ```
 
 - It looks at the version each unit runs, the last 5 that ran, and the last of each of the
@@ -203,9 +204,20 @@ jobs:
   version must be too: the next merge moves those, through its checks. A fix the system has
   and today's base doesn't yet has to wait for the base; the run's summary says since when
   it is known.
-- It deploys nothing yet (k8s-deploy.yml can, below). The image gets a tag of its own, `patched-<commit>-<run>-<attempt>`, and
-  its digest is in the run's artifact `patched-<image>-<commit>`, for 90 days. The next night
-  goes on from that image.
+- The image gets a tag of its own, `patched-<commit>-<run>-<attempt>`, and its digest is in
+  the run's artifact `patched-<image>-<commit>`, for 90 days. The next night goes on from
+  that image.
+- With `workflow`, each unit then gets the patched image of the version it runs: the deploy
+  workflow is started with `commit`, `digest` and `patch` (below), for one version after the
+  other, and the run waits for it. `pubrules sync --check` fails when that workflow does not
+  take all three, or deploys more than one image. Without `workflow` nothing is deployed,
+  and the caller grants `actions: write` all the same: GitHub looks at that first.
+- The artifact `patch-report-<image>` has a line for each unit that did not get its image, and
+  why; for one that is not tried again for a week, since a patched image of its version failed,
+  with the day that ends; and for a fix that has waited more than a week for the base. It is
+  for the night's message (`patched.py` has its shape), and empty when all is well.
+- GitHub may start a `schedule` hours late. Start it well before the night's merges, such
+  as an hour and a half: a deploy of a merge builds on the layers it refreshed.
 - The run fails when the version that runs could not be patched. For one that is only kept,
   its job says so and the run passes.
 - It gives the same `image`, `deploys`, `check` and `build-args` as the call of
@@ -229,8 +241,8 @@ on:
 - `commit` with `digest` goes back to that very image, such as the one a patched image was
   built from. It must have run there before, or be one that `patch.yml` built on the default
   branch. The hold says that the image was chosen, and then no patched image takes its place.
-- `patch` with both deploys the patched image of what a unit runs now. It holds nothing, and a
-  hold of that version stays. A unit that has moved on, was deployed since the image was
+- `patch` with both deploys the patched image of what a unit runs now. Its record has `patch`. It
+  holds nothing, and a hold of that version stays. A unit that has moved on, was deployed since the image was
   built, or saw a patched image of the commit fail in the past week keeps what it has, and the run says why.
 - When the patched image's deploy fails, the image that ran is deployed again in the same run.
   Both are on record, the second with the first's id in `undoes`, and the run fails. A run

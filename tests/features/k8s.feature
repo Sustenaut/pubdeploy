@@ -461,6 +461,11 @@ Feature: Services deploy to k3s through one workflow and one kustomize component
     When the deploy gate runs for the patched image
     Then the gate deploys, to put "sha256:{a}" back if that fails
 
+  Scenario: The record of a patched image's deploy says so
+    When the deploy of the unit "example" is recorded in "main", as a patched image
+    Then it succeeds
+    And its payload says that the image is a patched one
+
   Scenario: When a patched image fails, the earlier one is put back in the same run
     When the patched image's deploy failed and the earlier one is put back
     Then it succeeds
