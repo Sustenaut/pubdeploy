@@ -1,6 +1,6 @@
 # Working in this repository
 
-Managed by pubrules 0.86.0: `pubrules sync` rewrites this file and `pubrules
+Managed by pubrules 0.87.0: `pubrules sync` rewrites this file and `pubrules
 sync --check` fails when it differs, so every pub* repository gives agents
 and people the same rules. Repository-specific guidance lives in the
 README. The standard behind these rules is pubrules' README:
@@ -49,3 +49,6 @@ README. The standard behind these rules is pubrules' README:
   push nothing half-done, and say what conflicts.
 - A folder that only follows main fast-forwards to `origin/main`. Never
   sync on a timer: the rule runs when the branch gets new code.
+- The fleet's nightly does merge main into an open pull request's branch, once
+  it has moved main's versions. So fetch your own branch too before a push,
+  and merge what it has: `git pull --no-rebase`, never a force push over it.
