@@ -1,4 +1,0 @@
-{
-  "category": "internal",
-  "change": "The unplug Jobs' image is pinned in `unplug-image.yaml`, at its full version and digest, where `pubrules images` can move it"
-}

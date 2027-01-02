@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "A walk ended at its budget has 20 s to clean up what it made before the executor goes on; one that doesn't end by then is killed"
-}

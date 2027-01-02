@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "k8s-patch.yml, called by a repository's patch.yml every night, scans the image each unit runs and those kept for going back, builds each one again that has a hole with a fix (or an older Python or Node than today's base), and keeps the new image only when the service's own packages are the same. `pubdeploy patch` is what it runs, and pubrules sync --check fails when patch.yml gives something else than the deploy workflow"
-}

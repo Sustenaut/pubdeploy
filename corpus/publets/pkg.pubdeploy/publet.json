@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubdeploy 0.23.1 is released as v0.23.1 from commit 1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a.",
+      "content": "pubdeploy 0.23.2 is released as v0.23.2 from commit 4a94f9dd3cc1602c9641dd2ba15a576228fc94bc.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubdeploy",
-            "0.23.1",
+            "0.23.2",
             "pubdeploy --version",
-            "pubdeploy 0.23.1",
-            "v0.23.1",
-            "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
+            "pubdeploy 0.23.2",
+            "v0.23.2",
+            "4a94f9dd3cc1602c9641dd2ba15a576228fc94bc"
           ]
         ]
       },
-      "scope": "the published release v0.23.1 of pubdeploy",
+      "scope": "the published release v0.23.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
+          "revision": "4a94f9dd3cc1602c9641dd2ba15a576228fc94bc"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubdeploy 0.23.1 was released on 2026-12-31 from commit 1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a with these changes.",
+      "content": "pubdeploy 0.23.2 was released on 2027-01-02 from commit 4a94f9dd3cc1602c9641dd2ba15a576228fc94bc with these changes.",
       "data": {
         "columns": [
           {
@@ -62,24 +62,52 @@
           ],
           [
             "added",
-            "k8s-deploy.yml writes the workflow run and its attempt into each deployment record, and records.Deploy has them as run and attempt, so a reader can tell how long a deploy took from its run's start"
+            "k8s-image.yml, called by a repository's image.yml on each push to main, builds, checks and pushes a service's image while the commit's checks run, and k8s-deploy.yml then deploys that image by the digest the run kept instead of building it. Without it, when it failed, or when it was given another image, check or build-args, the deploy builds the image as before. pubrules sync --check fails when the two calls give a different image, check or build-args"
+          ],
+          [
+            "fixed",
+            "A walk ended at its budget has 20 s to clean up what it made before the executor goes on; one that doesn't end by then is killed"
+          ],
+          [
+            "fixed",
+            "`deploy.rollout` says when the last deploy never reached the server, and that the unit runs what it ran before, rather than that what it runs is not known"
+          ],
+          [
+            "added",
+            "`units.deploy_lines` gives each line of a workflow's `deploys` with its directory, its unit and the variable that turns it on"
+          ],
+          [
+            "internal",
+            "The unplug Jobs' image is pinned in `unplug-image.yaml`, at its full version and digest, where `pubrules images` can move it"
+          ],
+          [
+            "added",
+            "k8s-patch.yml, called by a repository's patch.yml every night, scans the image each unit runs and those kept for going back, builds each one again that has a hole with a fix (or an older Python or Node than today's base), and keeps the new image only when the service's own packages are the same. `pubdeploy patch` is what it runs, and pubrules sync --check fails when patch.yml gives something else than the deploy workflow"
+          ],
+          [
+            "added",
+            "k8s-deploy.yml takes `digest` beside `commit`: it goes back to that very image of the commit, when it ran there before or patch.yml built it. With `patch` it deploys the patched image of what a unit runs now, holds nothing, and puts the earlier image back in the same run when the deploy fails"
+          ],
+          [
+            "added",
+            "With `workflow: deploy.yml`, k8s-patch.yml gives each unit the patched image of what it runs, by the deploy workflow's `commit`, `digest` and `patch`, and its run's artifact patch-report-<image> says what failed, what is not tried again for a week, and which fix has waited more than a week for the base. Its caller grants `actions: write`. `pubrules sync --check` fails when the deploy workflow doesn't take all three inputs, and no longer asks patch.yml for a schedule. The record of a patched image's deploy has `patch`"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.1 of pubdeploy",
+      "scope": "the published release v0.23.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
+          "revision": "4a94f9dd3cc1602c9641dd2ba15a576228fc94bc"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubdeploy 0.23.1 passed these security checks before release on 2026-12-31.",
+      "content": "pubdeploy 0.23.2 passed these security checks before release on 2027-01-02.",
       "data": {
         "columns": [
           {
@@ -111,44 +139,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/53255385816"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "69a9f2749254545ed234bbe68dcf0fb5c4ddd19ae4ce1a785a2e2d6b8137753c"
+            "f25fbc14b3aa51b7c695367b5e3e59b250858d6eefcc380fff9fa00ef36b5bd2"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
+            "4a94f9dd3cc1602c9641dd2ba15a576228fc94bc"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
+            "4a94f9dd3cc1602c9641dd2ba15a576228fc94bc"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.23.1 of pubdeploy",
+      "scope": "the published release v0.23.2 of pubdeploy",
       "sources": [
         {
           "ref": "pubdeploy",
-          "revision": "1c0c2b5d8e4090a7a314b9aa94669b3546f4f73a"
+          "revision": "4a94f9dd3cc1602c9641dd2ba15a576228fc94bc"
         }
       ]
     }
   },
-  "created": "2026-12-31T00:00:00Z",
+  "created": "2027-01-02T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
