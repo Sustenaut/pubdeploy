@@ -76,6 +76,22 @@
 #         commit: ${{ inputs.commit || '' }}
 #         end-hold: ${{ inputs.end_hold || false }}
 #
+# A version can have more than one image: the one that was built of it, and those patch.yml
+# built again with today's system packages (k8s-patch.yml). `commit` alone takes the one that
+# ran last. `digest` beside it names another. It is taken only when it ran there before, by
+# the records, or when patch.yml built it on the default branch.
+#
+# With `patch` too, it is no going back: the image patch.yml built takes the place of the one
+# that runs, of the same commit. Nothing is held, and a hold stays. A unit gets it only
+# while what runs is known and is that commit, the image is newer than its last deploy, nobody
+# chose the image that runs by its digest, and no patched image of the commit failed there in the past week.
+# When its deploy fails, the image that ran before is deployed again in the same run, in a
+# record of its own, which names the failed one in `undoes`; the run fails all the same. Two
+# more inputs to pass on:
+#
+#         digest: { description: 'With commit: the image, as sha256:...', type: string, default: '' }
+#         patch: { description: The digest is a patched image of what runs now, type: boolean, default: false }
+#
 # A unit deploys one run at a time (concurrency deploy-<unit>), so a caller sets no
 # concurrency group of its own named that way.
 name: k8s-deploy
@@ -128,6 +144,14 @@ on:
         description: Deploy although the units are held after going back, and end that.
         type: boolean
         default: false
+      digest:
+        description: With commit, the very image (sha256:...), one that ran before or that patch.yml built. Empty for the one that ran last.
+        type: string
+        default: ''
+      patch:
+        description: The commit is what runs now, and the digest its image as patch.yml built it again. Holds nothing, and puts the earlier image back if the deploy fails.
+        type: boolean
+        default: false
     secrets:
       SUSTENAUT_DEPLOY_SSH_KEY:
         required: false
@@ -146,6 +170,7 @@ jobs:
     if: inputs.commit != ''
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       deployments: write
       packages: read
@@ -161,6 +186,8 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.repository.default_branch }}
           SHA: ${{ inputs.commit }}
+          DIGEST: ${{ inputs.digest }}
+          PATCH: ${{ inputs.patch }}
           END_HOLD: ${{ inputs.end-hold }}
           IMAGE: ${{ inputs.image }}
           DEPLOYS: ${{ inputs.deploys }}
@@ -172,6 +199,8 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "commit: '$SHA' is not a commit's 40 characters"
           [[ "$END_HOLD" != true ]] || fail "commit and end-hold are two different deploys: give one"
+          [[ -z "$DIGEST" || "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "digest: '$DIGEST' is not sha256: and 64 characters"
+          [[ "$PATCH" != true || -n "$DIGEST" ]] || fail "patch: give the digest of the patched image"
           [[ "${RECORD,,}" != live ]] || fail "record: live holds released versions, which k8s-deploy-release.yml records"
           [[ -n "$SERVER" ]] || fail "SUSTENAUT_SERVER is not set: nothing is deployed"
           # $2 is $1, or comes after it.
@@ -184,6 +213,30 @@ jobs:
             since "$after" "$SHA" || fail "nobody goes back to before $after: $why"
           fi
 
+          # When patch.yml built the digest of this commit, on the default branch, by its schedule
+          # or by hand; nothing when it did not. As k8s-patch.yml reads it, never by a tag.
+          patched() {
+            local kept="patched-${IMAGE##*/}-$SHA" runs run at by found
+            runs=$(gh api "repos/$REPO/actions/artifacts?name=$kept&per_page=100" --jq '
+              [.artifacts[] | select((.expired | not) and .workflow_run.head_branch == env.BRANCH
+                and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | reverse
+              | .[] | "\(.workflow_run.id) \(.created_at)"') || return 1
+            while read -r run at; do
+              [[ -n "$run" ]] || continue
+              by=$(gh api "repos/$REPO/actions/runs/$run" --jq '"\(.path | split("@")[0]) \(.event)"') || return 1
+              [[ "$by" =~ ^\.github/workflows/patch\.yml\ (schedule|workflow_dispatch)$ ]] || continue
+              rm -rf "$RUNNER_TEMP/patched"
+              gh run download "$run" -R "$REPO" -n "$kept" -D "$RUNNER_TEMP/patched" || return 1
+              read -r found < "$RUNNER_TEMP/patched/digest" || return 1
+              if [[ "$found" == "$DIGEST" ]]; then echo "$at"; return 0; fi
+            done <<<"$runs"
+          }
+          built=
+          if [[ -n "$DIGEST" ]]; then
+            built=$(patched) || fail "what patch.yml built of $SHA could not be read"
+            [[ "$PATCH" != true || -n "$built" ]] || fail "patch.yml built no $DIGEST of $SHA on $BRANCH"
+          fi
+
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           deploys='[]'
           while read -r dir unit gate; do
@@ -193,26 +246,41 @@ jobs:
               echo "::notice::$gate is not on: $unit is left out"
               continue
             fi
-            digest=
+            digest='' worked=''
             for id in $(gh api "repos/$REPO/deployments?sha=$SHA&environment=$RECORD&task=deploy:$unit&per_page=100" --jq 'sort_by(-.id)[].id'); do
               state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=100" --jq 'max_by(.id).state // ""')
               [[ "$state" == success ]] || continue
+              worked=true
               digest=$(gh api "repos/$REPO/deployments/$id" --jq '.payload.digest // ""')
-              break
+              [[ -n "$DIGEST" && "$digest" != "$DIGEST" ]] || break
+              digest=
             done
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "$unit has no deploy of $SHA on record that worked"
+            if [[ -z "$worked" && "$PATCH" == true ]]; then
+              echo "::notice::$unit never ran $SHA: it is left out"
+              continue
+            fi
+            [[ -n "$worked" ]] || fail "$unit has no deploy of $SHA on record that worked"
+            if [[ -z "$digest" && -n "$built" ]]; then digest=$DIGEST; fi
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] ||
+              fail "$unit has no deploy of $SHA with ${DIGEST:-a digest} on record that worked, and patch.yml built none such"
             docker manifest inspect "$IMAGE@$digest" >/dev/null || fail "the image $unit ran of $SHA is not kept: $IMAGE@$digest"
             deploys=$(jq -c --arg dir "$dir" --arg unit "$unit" --arg gate "$gate" --arg digest "$digest" \
-              '. + [{dir: $dir, unit: $unit, gate: $gate, digest: $digest}]' <<<"$deploys")
+              --arg built "$built" '. + [{dir: $dir, unit: $unit, gate: $gate, digest: $digest}
+                + if env.PATCH == "true" then {built: $built} else {} end]' <<<"$deploys")
           done <<<"$DEPLOYS"
           [[ "$deploys" != '[]' ]] || fail "deploys: no unit that is on"
 
+          if [[ "$PATCH" == true ]]; then
+            { echo "sha=$SHA"; echo "deploys=$deploys"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           held='[]'
           while read -r one; do
             id=$(jq --arg sha "$SHA" --arg env "$RECORD" \
               --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
               '{ref: $sha, environment: $env, task: ("deploy:" + .unit), auto_merge: false, required_contexts: [],
-                payload: {unit, commit: $sha, digest, run: $run, attempt: $attempt, hold: true}, description: ("back to " + $sha[:7] + ", " + .unit)}' <<<"$one" |
+                payload: ({unit, commit: $sha, digest, run: $run, attempt: $attempt, hold: true}
+                  + if (env.DIGEST // "") != "" then {chosen: true} else {} end), description: ("back to " + $sha[:7] + ", " + .unit)}' <<<"$one" |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
             echo "$(jq -r .unit <<<"$one") is held from now on, by deployment $id."
             held=$(jq -c --argjson id "$id" --argjson one "$one" '. + [$one + {id: $id}]' <<<"$held")
@@ -260,8 +328,11 @@ jobs:
           REQUIRE: ${{ inputs.require }}
           WAIT: ${{ inputs.wait }}
           RECORD: ${{ inputs.record }}
+          DIGEST: ${{ inputs.digest }}
+          PATCH: ${{ inputs.patch }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
+          [[ -z "$DIGEST" && "$PATCH" != true ]] || fail "digest and patch go with a commit: give it too"
           [[ "${RECORD,,}" != live ]] || fail "record: live holds released versions, which k8s-deploy-release.yml records"
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "no commit to deploy: '$SHA'"
           [[ "$WAIT" =~ ^[0-9]+$ ]] || fail "wait: '$WAIT' is not a number of minutes"
@@ -449,8 +520,9 @@ jobs:
 
       # The one place that knows what a hold is, for the gate below and for a render that
       # waits. On its own it prints the last hold asked for, the last record whose holds
-      # were ended, the newest record, and the hold's commit. With `stops` it ends 0 when
-      # a hold keeps this run from deploying, and says so.
+      # were ended, the newest record, whether the hold's image was chosen by its digest, and
+      # the hold's commit. With `stops` it ends 0 when a hold keeps this run from deploying,
+      # and says so. A patched image of the very version that is held may go out.
       - name: Write how a hold is read
         env:
           HELD: ${{ runner.temp }}/held
@@ -459,11 +531,12 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           said=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" --jq '
-            (map(select(.payload.hold? == true) | {asked: (.payload.asked // .id), commit: .payload.commit}) | max_by(.asked)) as $hold
-            | "\($hold.asked // 0) \(map(.payload.ends? // 0) | max // 0) \(map(.id) | max // 0) \($hold.commit // "")"')
-          read -r asked ended newest commit <<<"$said"
+            (map(select(.payload.hold? == true) | {asked: (.payload.asked // .id), commit: .payload.commit, chosen: (.payload.chosen? == true)}) | max_by(.asked)) as $hold
+            | "\($hold.asked // 0) \(map(.payload.ends? // 0) | max // 0) \(map(.id) | max // 0) \($hold.chosen // false) \($hold.commit // "")"')
+          read -r asked ended newest chosen commit <<<"$said"
           [[ "$asked $ended $newest" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || exit 2
           if [[ "${1:-}" != stops ]]; then echo "$said"; exit 0; fi
+          if [[ "${PATCH:-}" == true && "$commit" == "$SHA" ]]; then exit 1; fi
           [[ -z "$BACK" ]] && (( asked > ended && asked > ${ENDS:-0} )) || exit 1
           echo "$UNIT went back to $commit and is held there"
           EOF
@@ -479,6 +552,8 @@ jobs:
           REPO: ${{ github.repository }}
           RECORD: ${{ inputs.record }}
           UNIT: ${{ matrix.unit }}
+          SHA: ${{ needs.back.outputs.sha || needs.ready.outputs.sha }}
+          PATCH: ${{ inputs.patch }}
           BACK: ${{ matrix.id }}
           ENDS: ${{ needs.ready.outputs.ends }}
         run: ${{ inputs.render }}
@@ -515,9 +590,37 @@ jobs:
           RECORD: ${{ inputs.record }}
           BACK: ${{ matrix.id }}
           ENDS: ${{ needs.ready.outputs.ends }}
+          PATCH: ${{ inputs.patch }}
+          DIGEST: ${{ matrix.digest }}
+          BUILT: ${{ matrix.built }}
         run: |
           said=$("$HELD") || { echo "::error::whether $UNIT is held could not be read"; exit 1; }
-          read -r asked ended newest commit <<<"$said"
+          read -r asked ended newest chosen commit <<<"$said"
+          # Why a patched image may not take the place of what the unit runs. A deploy that
+          # never reached the server (inactive) changed nothing about that.
+          no=
+          if [[ "$PATCH" == true ]]; then
+            all=$(gh api "repos/$REPO/deployments?environment=$RECORD&task=deploy:$UNIT&per_page=100" --jq '
+              sort_by(-.id) | map({id, at: .created_at, commit: .payload.commit, digest: .payload.digest, undoes: .payload.undoes?})')
+            state='' runs='{}'
+            for id in $(jq -r '.[].id' <<<"$all"); do
+              state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=100" --jq 'max_by(.id).state // ""')
+              [[ "$state" != inactive ]] || continue
+              runs=$(jq -c --argjson id "$id" '.[] | select(.id == $id)' <<<"$all")
+              break
+            done
+            IFS=$'\x1f' read -r at ran was < <(jq -r '[.at, .commit, .digest] | map(. // "") | join("\u001f")' <<<"$runs")
+            if [[ "$state" != success ]]; then no="what it runs is not known"
+            elif [[ "$ran" != "$SHA" ]]; then no="it runs $ran, not $SHA"
+            elif [[ "$was" == "$DIGEST" ]]; then no="it runs that image already"
+            elif [[ ! "$was" =~ ^sha256:[0-9a-f]{64}$ ]]; then no="which image it runs is not on record, so it could not be put back"
+            elif [[ ! "$BUILT" > "$at" ]]; then no="it was deployed since that image was built"
+            elif [[ "$chosen" == true ]] && (( asked > ended )); then no="the image it runs was chosen by its digest"
+            elif jq -e --arg sha "$SHA" --arg since "$(date -u -d '7 days ago' +%FT%TZ)" \
+              'any(.[]; .undoes != null and .commit == $sha and .at > $since)' <<<"$all" >/dev/null; then
+              no="a patched image of $SHA failed there in the past week"
+            fi
+          fi
           head=$SHA
           if [[ "$EVENT" != workflow_dispatch ]]; then
             head=$(gh api "repos/$REPO/branches/$BRANCH" --jq .commit.sha)
@@ -530,13 +633,16 @@ jobs:
             echo "::warning::$UNIT was asked to go back to $commit since: it does not go back to $SHA"
           elif [[ -n "$BACK" ]] && (( ended >= BACK )); then
             echo "::warning::$UNIT was asked to deploy again since, which ended its hold: it does not go back to $SHA"
-          elif [[ -z "$BACK" ]] && (( asked > ended && asked > ${ENDS:-0} )); then
+          elif [[ -z "$BACK" && ! ( "$PATCH" == true && "$commit" == "$SHA" ) ]] && (( asked > ended && asked > ${ENDS:-0} )); then
             echo "::warning::$UNIT went back to $commit and is held there: $SHA is not deployed. Run this workflow with end_hold to deploy again"
+          elif [[ -n "$no" ]]; then
+            echo "::warning::$UNIT does not get the patched image $DIGEST: $no"
           elif [[ "$head" != "$SHA" ]]; then
             echo "::notice::$BRANCH has moved on from $SHA to $head, which its own run deploys: $UNIT is not deployed"
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             if [[ -n "$BACK" && "$newest" != "$BACK" ]]; then echo "again=true" >> "$GITHUB_OUTPUT"; fi
+            if [[ "$PATCH" == true ]]; then echo "was=$was" >> "$GITHUB_OUTPUT"; fi
           fi
 
       - name: Record the deployment
@@ -551,6 +657,7 @@ jobs:
           DIGEST: ${{ matrix.digest || needs.build.outputs.digest }}
           BACK: ${{ matrix.id }}
           AGAIN: ${{ steps.gate.outputs.again }}
+          CHOSEN: ${{ inputs.digest != '' }}
           ENDS: ${{ needs.ready.outputs.ends }}
         run: |
           id=$BACK
@@ -560,7 +667,8 @@ jobs:
               --argjson back "${BACK:-null}" --argjson ends "${ENDS:-null}" \
               '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
                 payload: ({unit: $unit, commit: $sha, digest: $digest, run: $run, attempt: $attempt}
-                  + if $back then {hold: true, asked: $back} else {} end + if $ends then {ends: $ends} else {} end),
+                  + if $back then {hold: true, asked: $back} else {} end
+                  + if $back and env.CHOSEN == "true" then {chosen: true} else {} end + if $ends then {ends: $ends} else {} end),
                 description: ($sha[:7] + " to " + $unit)}' |
               gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
           fi
@@ -596,6 +704,67 @@ jobs:
           REPO: ${{ github.repository }}
           ID: ${{ steps.record.outputs.id || matrix.id }}
           OUTCOME: ${{ steps.deploy.outcome }}
+        run: |
+          # Skipped: one that never reached the server (deploy.rollout says so).
+          case "$OUTCOME" in success) state=success ;; skipped | '') state=inactive ;; *) state=failure ;; esac
+          for try in 1 2 3 4; do
+            if gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state="$state" -F auto_inactive=false >/dev/null; then
+              echo "Deployment $ID: $state."
+              exit 0
+            fi
+            sleep $((try * ${INTERVAL:-5}))
+          done
+          echo "::error::the deploy ended in $state, and GitHub did not take that: deployment $ID stays in progress"
+          exit 1
+
+      # A patched image that failed, and only that: the image that ran is known, and worked.
+      # After the failed one is marked, so that the newest record says what runs.
+      - name: Put the earlier image back
+        id: undo
+        if: always() && inputs.patch && (steps.deploy.outcome == 'failure' || steps.deploy.outcome == 'cancelled')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RECORD: ${{ inputs.record }}
+          UNIT: ${{ matrix.unit }}
+          IMAGE: ${{ inputs.image }}
+          SHA: ${{ needs.back.outputs.sha }}
+          DIGEST: ${{ matrix.digest }}
+          WAS: ${{ steps.gate.outputs.was }}
+          FAILED: ${{ steps.record.outputs.id }}
+          OUT: ${{ runner.temp }}/${{ matrix.unit }}.yaml
+        run: |
+          echo "::error::$UNIT did not take the patched image $DIGEST of $SHA: $WAS is put back"
+          sed -i "s|${IMAGE}:${SHA}@${DIGEST}|${IMAGE}:${SHA}@${WAS}|g" "$OUT"
+          grep -q "${IMAGE}:${SHA}@${WAS}" "$OUT" || { echo "::error::$OUT does not use $WAS"; exit 1; }
+          id=$(jq -n --arg sha "$SHA" --arg env "$RECORD" --arg unit "$UNIT" --arg digest "$WAS" --argjson failed "$FAILED" \
+            --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            '{ref: $sha, environment: $env, task: ("deploy:" + $unit), auto_merge: false, required_contexts: [],
+              payload: {unit: $unit, commit: $sha, digest: $digest, run: $run, attempt: $attempt, undoes: $failed},
+              description: ($sha[:7] + " to " + $unit + ", the earlier image")}' |
+            gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          gh api -X POST "repos/$REPO/deployments/$id/statuses" -f state=in_progress >/dev/null
+
+      # The runner is in the tailnet already.
+      - name: Deploy the earlier image
+        id: again
+        if: always() && steps.undo.outcome == 'success'
+        uses: Sustenaut/pubdeploy/actions/deploy-ssh@ae8f7ed2b532b84c888ea83b48b54af7feab0f0f # v0.23.1
+        with:
+          command: ${{ matrix.unit }}
+          input: ${{ runner.temp }}/${{ matrix.unit }}.yaml
+          deploy-key: ${{ secrets.SUSTENAUT_DEPLOY_SSH_KEY }}
+          target: deploy@${{ vars.SUSTENAUT_SERVER }}
+          known-hosts: ${{ vars.SUSTENAUT_KNOWN_HOSTS }}
+
+      - name: Mark that deployment
+        if: always() && steps.undo.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ID: ${{ steps.undo.outputs.id }}
+          OUTCOME: ${{ steps.again.outcome }}
         run: |
           # Skipped: one that never reached the server (deploy.rollout says so).
           case "$OUTCOME" in success) state=success ;; skipped | '') state=inactive ;; *) state=failure ;; esac

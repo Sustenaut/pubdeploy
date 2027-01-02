@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "k8s-deploy.yml takes `digest` beside `commit`: it goes back to that very image of the commit, when it ran there before or patch.yml built it. With `patch` it deploys the patched image of what a unit runs now, holds nothing, and puts the earlier image back in the same run when the deploy fails"
+}

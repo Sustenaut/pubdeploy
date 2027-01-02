@@ -4,6 +4,7 @@ workflow parsed as GitHub reads it."""
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -236,6 +237,10 @@ elif "/actions/runs?" in endpoint:
     n = int(open(count).read()) if os.path.exists(count) else 0
     open(count, "w").write(str(n + 1))
     answer = {{"workflow_runs": state["runs"][min(n, len(state["runs"]) - 1)]}}
+elif "/actions/artifacts?" in endpoint:
+    answer = {{"artifacts": [r["artifact"] for r in state["nights"] if r["artifact"]["name"] == endpoint.split("name=")[1].split("&")[0]]}}
+elif "/actions/runs/" in endpoint:
+    [answer] = [r for r in state["nights"] if str(r["id"]) == endpoint.rsplit("/", 1)[1]]
 elif "/compare/" in endpoint:
     answer = {{"status": state["compare"].get(endpoint.rsplit("/", 1)[1], "ahead")}}
 elif endpoint.endswith("/statuses?per_page=100"):
@@ -264,7 +269,7 @@ def gh(tmp_path):
     (bin_dir / "gh").write_text(FAKE_GH)
     (bin_dir / "gh").chmod(0o755)
     return {"workflows": [], "runs": [], "head": SHA, "refuses": 0, "records": [], "compare": {},
-            "pubrules": {"deploy": {}}, "unreadable": False, "pushes": [], "kept": {}, "bin": bin_dir}
+            "pubrules": {"deploy": {}}, "unreadable": False, "pushes": [], "kept": {}, "nights": [], "bin": bin_dir}
 
 
 def runs(text):
@@ -369,11 +374,14 @@ def gives_none(tmp_path):
 @when(parsers.re(r'the deploy gate runs for a "(?P<event>[^"]+)"(?:, (?:asking nothing|going back as (?P<back>\d+)|'
                  r'ending holds up to (?P<ends>\d+)))?$'), target_fixture="result")
 def gate_runs(ctx, tmp_path, monkeypatch, gh, event, back, ends):
-    back, ends = back or "", ends or ""
+    return run_gate(ctx, tmp_path, monkeypatch, gh, event, back or "", ends or "", {})
+
+
+def run_gate(ctx, tmp_path, monkeypatch, gh, event, back, ends, more):
     how_a_hold_is_read(tmp_path)
     return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Is it deployed?"),
                {"HELD": str(tmp_path / "held"), "SERVER": "server.example", "UNIT": "example", "GATE": "", "GATE_VALUE": "",
-                "EVENT": event, "BRANCH": "main", "SHA": SHA, "RECORD": "main", "BACK": back, "ENDS": ends})
+                "EVENT": event, "BRANCH": "main", "SHA": SHA, "RECORD": "main", "BACK": back, "ENDS": ends, **more})
 
 
 def how_a_hold_is_read(tmp_path):
@@ -384,8 +392,12 @@ def how_a_hold_is_read(tmp_path):
 @when(parsers.re(r'a render that waits asks whether its run is stopped, (?:asking nothing|going back as (?P<back>\d+)|'
                  r'ending holds up to (?P<ends>\d+))$'), target_fixture="result")
 def render_asks(ctx, tmp_path, monkeypatch, gh, workflow_env, back, ends):
+    return ask_held(ctx, tmp_path, monkeypatch, gh, workflow_env, {"BACK": back or "", "ENDS": ends or ""})
+
+
+def ask_held(ctx, tmp_path, monkeypatch, gh, workflow_env, more):
     how_a_hold_is_read(tmp_path)
-    given = {"HELD": str(tmp_path / "held"), "UNIT": "example", "RECORD": "main", "BACK": back or "", "ENDS": ends or ""}
+    given = {"HELD": str(tmp_path / "held"), "UNIT": "example", "RECORD": "main", "SHA": SHA, "PATCH": "false", **more}
     assert set(given) <= workflow_env
     return run_script(ctx, tmp_path, monkeypatch, gh, '"$HELD" stops', given)
 
@@ -543,10 +555,12 @@ def gone(gh):
     (gh["bin"] / "docker").write_text("#!/bin/sh\ncase $1 in login) cat >/dev/null;; *) exit 1;; esac\n")
 
 
-@when(parsers.parse('the units "{units}" go back to the commit'), target_fixture="result")
-def go_back(ctx, tmp_path, monkeypatch, gh, units):
+@when(parsers.re(r'the units "(?P<units>[^"]+)" (?:go back to the commit|(?P<patch>get the patched image of the commit))'
+                 r'(?:,? with the digest "(?P<digest>[^"]*)")?$'), target_fixture="result")
+def go_back(ctx, tmp_path, monkeypatch, gh, units, patch, digest):
     return run_script(ctx, tmp_path, monkeypatch, gh, script("back", "Find the images, and hold the units"),
                       {"ACTOR": "someone", "BRANCH": "main", "SHA": SHA, "END_HOLD": "false", "SERVER": "server.example",
+                       "DIGEST": spelled(digest or ""), "PATCH": "true" if patch else "false", "RUNNER_TEMP": str(tmp_path),
                        "IMAGE": "ghcr.io/example/app", "DEPLOYS": units.replace("; ", "\n") + "\n", "RECORD": "main", "VARS": "{}"})
 
 
@@ -730,3 +744,93 @@ def image_pushed(ctx, tmp_path, monkeypatch, gh, image):
 @then(parsers.parse('the digest it keeps is "{digest}"'))
 def keeps_digest(tmp_path, digest):
     assert (tmp_path / "digest").read_text() == f"{spelled(digest)}\n{asked(CHECK)}\n"
+
+
+# --- a digest beside the commit, and patched images -------------------------------------------------
+
+BUILT = f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+
+
+@given(parsers.re(r'"(?P<path>[^"]+)", run on "(?P<branch>[^"]+)" by "(?P<event>[^"]+)", built "(?P<digest>[^"]+)" of the commit$'))
+def night(gh, path, branch, event, digest):
+    run, name = 70 + len(gh["nights"]), f"patched-app-{SHA}"
+    gh["nights"].append({"id": run, "path": f".github/workflows/{path}", "event": event, "artifact": {
+        "name": name, "expired": False, "created_at": BUILT,
+        "workflow_run": {"id": run, "head_branch": branch, "repository_id": 1, "head_repository_id": 1}}})
+    gh["kept"][f"{run} {name}"] = spelled(digest)
+
+
+@then(parsers.re(r'the hold says its image was (?P<chosen>chosen|not chosen)$'))
+def hold_chosen(tmp_path, chosen):
+    assert ("chosen" in posts(tmp_path)[0][1]["payload"]) == (chosen == "chosen")
+
+
+@then(parsers.parse('the units to patch are "{unit}" with "{digest}", and nothing is recorded yet'))
+def to_patch(tmp_path, unit, digest):
+    given = dict(line.split("=", 1) for line in output(tmp_path).splitlines())
+    assert given["sha"] == SHA and not (tmp_path / "gh.json.posts").exists()
+    assert json.loads(given["deploys"]) == [{"dir": "k8s", "unit": unit, "gate": "", "digest": spelled(digest), "built": BUILT}]
+
+
+@given(parsers.parse('"{unit}" was deployed so, oldest first'))
+def was_deployed_so(gh, unit, datatable):
+    names, *rows = datatable
+    for row in rows:
+        given = dict(zip(names, row, strict=True))
+        more = {} if given["as"] == "a deploy" else \
+            {"a hold": {"hold": True}, "a chosen hold": {"hold": True, "chosen": True}, "a put back": {"undoes": 1}}[given["as"]]
+        add_record(gh, unit, state=given["ended"],
+                   created_at=f"{dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=float(given['days ago'])):%Y-%m-%dT%H:%M:%SZ}",
+                   payload={"commit": {"it": SHA, "another": HEAD}[given["commit"]], "digest": spelled(given["digest"]), **more})
+
+
+def patch_env():
+    return {"SHA": SHA, "PATCH": "true", "DIGEST": spelled("sha256:{b}"), "BUILT": BUILT}
+
+
+@when(parsers.parse('ready runs for the commit, given the digest "{digest}"'), target_fixture="result")
+def ready_with_digest(ctx, tmp_path, monkeypatch, gh, digest):
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("ready", "Wait for the commit's checks"),
+                      {"SHA": SHA, "REQUIRE": "", "WAIT": "1", "RECORD": "main", "DIGEST": spelled(digest), "PATCH": "false"})
+
+
+@when("the deploy gate runs for the patched image", target_fixture="result")
+def gate_for_patch(ctx, tmp_path, monkeypatch, gh):
+    return run_gate(ctx, tmp_path, monkeypatch, gh, "workflow_dispatch", "", "", patch_env())
+
+
+@when("a render of the patched image asks whether its run is stopped", target_fixture="result")
+def render_for_patch(ctx, tmp_path, monkeypatch, gh, workflow_env):
+    return ask_held(ctx, tmp_path, monkeypatch, gh, workflow_env, {"BACK": "", "ENDS": "", "PATCH": "true"})
+
+
+@then(parsers.parse('the gate deploys, to put "{digest}" back if that fails'))
+def deploys_and_was(tmp_path, digest):
+    assert output(tmp_path) == f"deploy=true\nwas={spelled(digest)}\n"
+
+
+@when("the patched image's deploy failed and the earlier one is put back", target_fixture="result")
+def put_back(ctx, tmp_path, monkeypatch, gh):
+    image = "ghcr.io/example/app"
+    (tmp_path / "example.yaml").write_text(f"image: {image}:{SHA}@{spelled('sha256:{b}')}\n")
+    return run_script(ctx, tmp_path, monkeypatch, gh, script("deploy", "Put the earlier image back"),
+                      {"RECORD": "main", "UNIT": "example", "IMAGE": image, "SHA": SHA, "DIGEST": spelled("sha256:{b}"),
+                       "WAS": DIGEST, "FAILED": "6", "OUT": str(tmp_path / "example.yaml")})
+
+
+@then("the manifests have the earlier image, and GitHub was given a record of it that undoes 6 and holds nothing")
+def put_back_record(tmp_path):
+    assert (tmp_path / "example.yaml").read_text() == f"image: ghcr.io/example/app:{SHA}@{DIGEST}\n"
+    assert posts(tmp_path)[0][1]["payload"] == {"unit": "example", "commit": SHA, "digest": DIGEST, **MADE_BY, "undoes": 6}
+    assert output(tmp_path) == "id=7\n"
+
+
+@then("a patched image that failed is marked before the earlier one is recorded, deployed and marked, and only then")
+def undo_order(workflow):
+    named = {s.get("name"): s for s in steps(workflow, "deploy")}
+    assert [s.get("name") for s in steps(workflow, "deploy")][-5:] == [
+        "Deploy to the server", "Mark the deployment", "Put the earlier image back", "Deploy the earlier image", "Mark that deployment"]
+    assert named["Put the earlier image back"]["if"] == (
+        "always() && inputs.patch && (steps.deploy.outcome == 'failure' || steps.deploy.outcome == 'cancelled')")
+    assert named["Deploy the earlier image"]["if"] == "always() && steps.undo.outcome == 'success'"
+    assert named["Mark that deployment"]["run"] == named["Mark the deployment"]["run"]
